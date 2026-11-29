@@ -1,0 +1,346 @@
+Subject: [PATCH] sunxi: A133: try several LPDDR3 settings at boot
+
+A TrimUI Brick showed no sign of life with the LPDDR3 settings its
+boot0 hands to Linux, and it has no serial console to say why. With
+SUNXI_DRAM_A133_LPDDR3_TRIES the SPL tries a list of LPDDR3 settings
+in turn, taken from the vendor's device tree: boot0's, the configured
+delays, both at 672 and 576 MHz, the vendor's other LPDDR3 set, and a
+slow one at 480 MHz. A try counts if it trains and passes a memory
+test.
+
+Each try is recorded in RTC general purpose register 7 (0x0700011c),
+which keeps its value through a power-off, so the vendor's system can
+read it afterwards: 0x5454TTSS, with TT the try and SS 01 started,
+02 trained and 03 used.
+
+While trying, a DRAM timeout fails the try instead of stopping, and
+read calibration's waits, unbounded before, give up after 1s, as in
+the H616 LPDDR4-or-LPDDR3 detection. The LPDDR3 timings are computed
+for the clock being set up, not CONFIG_DRAM_CLK, so that a lower clock
+still refreshes in time.
+---
+ arch/arm/include/asm/arch-sunxi/dram.h        |   2 +
+ arch/arm/mach-sunxi/Kconfig                   |   9 +
+ arch/arm/mach-sunxi/dram_helpers.c            |  21 ++-
+ arch/arm/mach-sunxi/dram_sun50i_a133.c        | 155 ++++++++++++++++--
+ .../arm/mach-sunxi/dram_timings/a133_lpddr3.c |  13 ++
+ 5 files changed, 183 insertions(+), 17 deletions(-)
+
+diff --git a/arch/arm/include/asm/arch-sunxi/dram.h b/arch/arm/include/asm/arch-sunxi/dram.h
+index 59e2e980..7107d694 100644
+--- a/arch/arm/include/asm/arch-sunxi/dram.h
++++ b/arch/arm/include/asm/arch-sunxi/dram.h
+@@ -43,6 +43,8 @@
+ 
+ unsigned long sunxi_dram_init(void);
+ void mctl_await_completion(u32 *reg, u32 mask, u32 val);
++extern bool mctl_trying;
++extern bool mctl_try_failed;
+ bool mctl_mem_matches(u32 offset);
+ bool mctl_mem_matches_base(u32 offset, ulong base);
+ bool mctl_check_memory(phys_addr_t addr);
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index b889c16a..3e9ca956 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -706,6 +706,15 @@ config SUNXI_DRAM_A133_LPDDR3
+ 	  which use LPDDR3, such as some TrimUI Bricks. It is the same as
+ 	  the H616's LPDDR3 timing.
+ 
++config SUNXI_DRAM_A133_LPDDR3_TRIES
++	bool "Try several LPDDR3 settings (board bring-up)"
++	depends on SUNXI_DRAM_A133_LPDDR3
++	help
++	  Tries a list of LPDDR3 settings in turn until one trains and
++	  passes a memory test, and records each try in an RTC general
++	  purpose register, so that a board without a serial console shows
++	  which one works. For the TrimUI Brick's bring-up.
++
+ config SUNXI_DRAM_DDR2_V3S
+ 	bool "DDR2 found in V3s chip"
+ 	select SUNXI_DRAM_DDR2
+diff --git a/arch/arm/mach-sunxi/dram_helpers.c b/arch/arm/mach-sunxi/dram_helpers.c
+index 376b7d14..50537bab 100644
+--- a/arch/arm/mach-sunxi/dram_helpers.c
++++ b/arch/arm/mach-sunxi/dram_helpers.c
+@@ -12,16 +12,33 @@
+ #include <asm/io.h>
+ #include <asm/arch/dram.h>
+ 
++/*
++ * Set while DRAM settings are only being tried: a timeout then marks the try
++ * as failed instead of stopping, and later waits of the same try return at
++ * once. The SPL's BSS is in DRAM, so these live in .data.
++ */
++bool mctl_trying __section(".data");
++bool mctl_try_failed __section(".data");
++
+ /*
+  * Wait up to 1s for value to be set in given part of reg.
+  */
+ void mctl_await_completion(u32 *reg, u32 mask, u32 val)
+ {
+-	unsigned long tmo = timer_get_us() + 1000000;
++	unsigned long tmo;
++
++	if (mctl_try_failed)
++		return;
+ 
++	tmo = timer_get_us() + 1000000;
+ 	while ((readl(reg) & mask) != val) {
+-		if (timer_get_us() > tmo)
++		if (timer_get_us() > tmo) {
++			if (mctl_trying) {
++				mctl_try_failed = true;
++				return;
++			}
+ 			panic("Timeout initialising DRAM\n");
++		}
+ 	}
+ }
+ 
+diff --git a/arch/arm/mach-sunxi/dram_sun50i_a133.c b/arch/arm/mach-sunxi/dram_sun50i_a133.c
+index 21536e51..06d978a9 100644
+--- a/arch/arm/mach-sunxi/dram_sun50i_a133.c
++++ b/arch/arm/mach-sunxi/dram_sun50i_a133.c
+@@ -26,6 +26,7 @@
+ #include <linux/bitops.h>
+ #include <linux/delay.h>
+ #include <log.h>
++#include <time.h>
+ 
+ #ifdef CONFIG_DRAM_SUNXI_PHY_ADDR_MAP_1
+ static const u8 phy_init[] = {
+@@ -798,6 +799,24 @@ static void mctl_dfi_init(const struct dram_para *para)
+ 	writel(1, &mctl_ctl->swctl);
+ }
+ 
++/*
++ * Waits for read calibration to finish: false on its error bit, or after 1s,
++ * which a wrong setting could otherwise make an endless wait.
++ */
++static bool mctl_phy_await_read_calibration(u32 val)
++{
++	unsigned long tmo = timer_get_us() + 1000000;
++
++	while ((readl_relaxed(SUNXI_DRAM_PHY0_BASE + 0x184) & val) != val) {
++		if (readl_relaxed(SUNXI_DRAM_PHY0_BASE + 0x184) & 0x20)
++			return false;
++		if (timer_get_us() > tmo)
++			return false;
++	}
++
++	return true;
++}
++
+ /* Slightly modified from H616 driver */
+ static bool mctl_phy_read_calibration(const struct dram_config *config)
+ {
+@@ -813,12 +832,8 @@ static bool mctl_phy_read_calibration(const struct dram_config *config)
+ 	else
+ 		val = 3;
+ 
+-	while ((readl_relaxed(SUNXI_DRAM_PHY0_BASE + 0x184) & val) != val) {
+-		if (readl_relaxed(SUNXI_DRAM_PHY0_BASE + 0x184) & 0x20) {
+-			result = false;
+-			break;
+-		}
+-	}
++	if (!mctl_phy_await_read_calibration(val))
++		result = false;
+ 
+ 	clrbits_le32(SUNXI_DRAM_PHY0_BASE + 8, 1);
+ 
+@@ -829,14 +844,8 @@ static bool mctl_phy_read_calibration(const struct dram_config *config)
+ 
+ 		setbits_le32(SUNXI_DRAM_PHY0_BASE + 8, 1);
+ 
+-		while ((readl_relaxed(SUNXI_DRAM_PHY0_BASE + 0x184) & val) !=
+-		       val) {
+-			if (readl_relaxed(SUNXI_DRAM_PHY0_BASE + 0x184) &
+-			    0x20) {
+-				result = false;
+-				break;
+-			}
+-		}
++		if (!mctl_phy_await_read_calibration(val))
++			result = false;
+ 
+ 		clrbits_le32(SUNXI_DRAM_PHY0_BASE + 8, 1);
+ 	}
+@@ -1016,7 +1025,7 @@ static bool mctl_core_init(const struct dram_para *para,
+ 	mctl_phy_init(para, config);
+ 	mctl_dfi_init(para);
+ 
+-	return mctl_calibrate_phy(para, config);
++	return mctl_calibrate_phy(para, config) && !mctl_try_failed;
+ }
+ 
+ /* Heavily inspired from H616 driver. */
+@@ -1176,7 +1185,11 @@ static unsigned long calculate_dram_size(const struct dram_config *config)
+ 	       width * (1ULL << config->ranks);
+ }
+ 
++#ifdef CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES
++static struct dram_para para __section(".data") = {
++#else
+ static const struct dram_para para = {
++#endif
+ 	.clk = CONFIG_DRAM_CLK,
+ #ifdef CONFIG_SUNXI_DRAM_DDR3
+ 	.type = SUNXI_DRAM_TYPE_DDR3,
+@@ -1207,6 +1220,74 @@ static const struct dram_para para = {
+ 	.tpr14 = CONFIG_DRAM_SUNXI_TPR14,
+ };
+ 
++#ifdef CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES
++/*
++ * LPDDR3 settings to try in turn, for bringing up a board whose RAM
++ * settings are only known from its vendor's device tree, without a serial
++ * console. Each try is recorded in RTC general purpose register 7, which
++ * keeps its value through a power-off and the vendor's system: 0x5454TTSS,
++ * TT the try and SS 01 started, 02 trained, 03 passed the memory test
++ * (used); 0x5454ffee when none did. U-Boot proper and the boot script add
++ * 0x10 and 0x20 to SS. The rest of the settings are the defconfig's.
++ */
++struct lpddr3_try {
++	u16 clk;
++	u32 para0, tpr0, tpr6, tpr10, tpr11, tpr12, tpr14;
++};
++
++static const struct lpddr3_try lpddr3_tries[] = {
++	/* 0: what boot0 ran (the vendor /dram node's dram_para[]), the defconfig's */
++	{ 672, 0x1b181215, 0x16161a1e, 0x00b20000, 0x002fbbdf,
++	  0x1a181011, 0x0f111110, 0x1e1e2020 },
++	/* 1: the same with the delays the vendor configures (dram_para4) */
++	{ 672, 0x1b181215, 0x16161a1e, 0x2fb28080, 0x002fbbdf,
++	  0x18150d11, 0x14141514, 0x1e1e2020 },
++	/* 2: dram_para4 as it is, at its 576 MHz */
++	{ 576, 0x1b181215, 0x16161a1e, 0x2fb28080, 0x002fbbdf,
++	  0x18150d11, 0x14141514, 0x1e1e2020 },
++	/* 3: try 0 at 576 MHz */
++	{ 576, 0x1b181215, 0x16161a1e, 0x00b20000, 0x002fbbdf,
++	  0x1a181011, 0x0f111110, 0x1e1e2020 },
++	/* 4: dram_para2, the vendor's other LPDDR3 set, at 576 MHz */
++	{ 576, 0x17171412, 0x1616181e, 0x2fb88080, 0x002fbbcf,
++	  0x1415110a, 0x14141616, 0x25242629 },
++	/* 5: try 1 at 480 MHz, with read calibration but no bit delays */
++	{ 480, 0x1b181215, 0x16161a1e, 0x2fb28080, 0x0020bbdf,
++	  0x18150d11, 0x14141514, 0x1e1e2020 },
++};
++
++#define LPDDR3_TRY_GPR	0x0700011c
++
++static void lpddr3_try_mark(unsigned int try, unsigned int stage)
++{
++	writel(0x54540000 | (try & 0xff) << 8 | (stage & 0xff), LPDDR3_TRY_GPR);
++}
++
++/* Writes and reads back 1 KiB at 64 places spread over the RAM */
++static bool lpddr3_try_memory_test(unsigned long size)
++{
++	unsigned long step = size / 64;
++	unsigned int i, j;
++	u32 *p;
++
++	for (i = 0; i < 64; i++) {
++		p = (u32 *)(CFG_SYS_SDRAM_BASE + i * step);
++		for (j = 0; j < 256; j++)
++			writel(((ulong)&p[j]) ^ (j & 1 ? 0xa5a5a5a5 : 0x5a5a5a5a),
++			       &p[j]);
++	}
++	for (i = 0; i < 64; i++) {
++		p = (u32 *)(CFG_SYS_SDRAM_BASE + i * step);
++		for (j = 0; j < 256; j++)
++			if (readl(&p[j]) !=
++			    (((ulong)&p[j]) ^ (j & 1 ? 0xa5a5a5a5 : 0x5a5a5a5a)))
++				return false;
++	}
++
++	return true;
++}
++#endif
++
+ unsigned long sunxi_dram_init(void)
+ {
+ 	struct dram_config config;
+@@ -1215,6 +1296,49 @@ unsigned long sunxi_dram_init(void)
+ 	setbits_le32(0x03000160, BIT(8));
+ 	clrbits_le32(0x03000168, 0x3f);
+ 
++#ifdef CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES
++	unsigned long size;
++	unsigned int try;
++
++	for (try = 0; try < ARRAY_SIZE(lpddr3_tries); try++) {
++		const struct lpddr3_try *t = &lpddr3_tries[try];
++
++		lpddr3_try_mark(try, 0x01);
++		para.clk = t->clk;
++		para.para0 = t->para0;
++		para.tpr0 = t->tpr0;
++		para.tpr6 = t->tpr6;
++		para.tpr10 = t->tpr10;
++		para.tpr11 = t->tpr11;
++		para.tpr12 = t->tpr12;
++		para.tpr14 = t->tpr14;
++
++		mctl_trying = true;
++		mctl_try_failed = false;
++		auto_detect_ranks(&para, &config);
++		if (!mctl_try_failed)
++			mctl_auto_detect_dram_size(&para, &config);
++		if (mctl_try_failed || !mctl_core_init(&para, &config))
++			continue;
++
++		lpddr3_try_mark(try, 0x02);
++		size = calculate_dram_size(&config);
++		/* A wrong setting can also detect a size beyond the window */
++		if (size > CONFIG_SUNXI_DRAM_MAX_SIZE)
++			size = CONFIG_SUNXI_DRAM_MAX_SIZE;
++		if (!lpddr3_try_memory_test(size))
++			continue;
++
++		mctl_trying = false;
++		lpddr3_try_mark(try, 0x03);
++		printf("LPDDR3 try %u, %u MHz: ", try, t->clk);
++		return size;
++	}
++
++	mctl_trying = false;
++	writel(0x5454ffee, LPDDR3_TRY_GPR);
++	return 0;
++#else
+ 	auto_detect_ranks(&para, &config);
+ 	mctl_auto_detect_dram_size(&para, &config);
+ 
+@@ -1227,4 +1351,5 @@ unsigned long sunxi_dram_init(void)
+ 	      16U << config.bus_full_width);
+ 
+ 	return calculate_dram_size(&config);
++#endif
+ }
+diff --git a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
+index 53f30808..3d57ec95 100644
+--- a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
++++ b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
+@@ -16,6 +16,19 @@
+ #include <asm/arch/dram.h>
+ #include <asm/arch/cpu.h>
+ 
++/*
++ * ns_to_t() at the clock being set up rather than CONFIG_DRAM_CLK, which a
++ * lower clock tried at boot would otherwise refresh too rarely with.
++ */
++static int lpddr3_ns_to_t(const struct dram_para *para, int nanoseconds)
++{
++	const unsigned int ctrl_freq = para->clk / 2;
++
++	return DIV_ROUND_UP(ctrl_freq * nanoseconds, 1000);
++}
++
++#define ns_to_t(ns)	lpddr3_ns_to_t(para, ns)
++
+ void mctl_set_timing_params(const struct dram_para *para)
+ {
+ 	struct sunxi_mctl_ctl_reg * const mctl_ctl =

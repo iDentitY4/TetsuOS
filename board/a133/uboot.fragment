@@ -9,6 +9,12 @@ CONFIG_BOOTDELAY=0
 # (patches/uboot/0004). U-Boot's AXP717 default would be 1000 mV.
 CONFIG_AXP_DCDC2_VOLT=900
 
+# Bring-up: try several LPDDR3 settings until one works, and record each try in the RTC's
+# general purpose register 7 (0x0700011c), which the vendor's system can read after a
+# failed start: 0x5454TTSS, TT the try, SS 01 started, 02 trained, 03 used
+# (patches/uboot/0005). U-Boot proper adds 0x10 to SS (below), the boot script 0x20.
+CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES=y
+
 # A/B root slots with fallback, as on the H700 (board/h700/uboot.fragment has the details):
 # the RAUC bootmeth boots the first slot in BOOT_ORDER with tries left, and the other one
 # after 3 failed tries. The count is kept on TETSU-BOOT (partition 1), in two copies.
@@ -19,4 +25,4 @@ CONFIG_BOOTMETH_RAUC_DEFAULT_TRIES=3
 CONFIG_BOOTMETH_RAUC_RESET_ALL_ZERO_TRIES=y
 CONFIG_ENV_FAT_DEVICE_AND_PART=":1"
 CONFIG_ENV_REDUNDANT=y
-CONFIG_BOOTCOMMAND="bootflow scan; run distro_bootcmd"
+CONFIG_BOOTCOMMAND="setexpr.l tetsu_try *0x0700011c | 0x10; mw.l 0x0700011c ${tetsu_try}; bootflow scan; run distro_bootcmd"

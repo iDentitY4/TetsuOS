@@ -20,6 +20,14 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
 - `uboot/0004-power-axp-set-only-a-DCDC-s-voltage-field-in-the-SPL.patch` makes the SPL
   change only a DCDC's voltage bits. It wrote the whole register, which cleared bit 7 of
   the Brick's DCDC2 (0xa8 under the vendor's system, 900 mV).
+- `uboot/0005-sunxi-A133-try-several-LPDDR3-settings-at-boot.patch`, for the bring-up:
+  with `SUNXI_DRAM_A133_LPDDR3_TRIES` the SPL tries six LPDDR3 settings from the vendor's
+  device tree in turn, until one trains and passes a memory test. The first test image
+  (`brick-test.1`, with boot0's settings only) showed no sign of life. Each try is
+  recorded in the RTC's general purpose register 7 (0x0700011c), which keeps its value
+  through a power-off: 0x5454TTSS, with TT the try and SS 01 started, 02 trained and 03
+  used. U-Boot proper and the boot script add 0x10 and 0x20 to SS. Once one setting is
+  known to work, it goes into the defconfig and this comes out.
 
 ## Linux
 
