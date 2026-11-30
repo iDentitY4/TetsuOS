@@ -1,4 +1,4 @@
-Subject: [PATCH 1/5] sunxi: A133: add LPDDR3 timings
+Subject: [PATCH 1/6] sunxi: A133: add LPDDR3 timings
 
 Some TrimUI Bricks have LPDDR3, but the A133 driver only had DDR4 and
 LPDDR4 timings to choose from. The controller is the H616's, and the
@@ -17,7 +17,7 @@ could select it. It now writes the values boot0 writes.
  create mode 100644 arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 
 diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
-index b0c5d3c..32e0617 100644
+index b0c5d3cd..32e06172 100644
 --- a/arch/arm/mach-sunxi/Kconfig
 +++ b/arch/arm/mach-sunxi/Kconfig
 @@ -697,6 +697,15 @@ config SUNXI_DRAM_A133_LPDDR4
@@ -37,7 +37,7 @@ index b0c5d3c..32e0617 100644
  	bool "DDR2 found in V3s chip"
  	select SUNXI_DRAM_DDR2
 diff --git a/arch/arm/mach-sunxi/dram_sun50i_a133.c b/arch/arm/mach-sunxi/dram_sun50i_a133.c
-index ca3e251..21536e5 100644
+index ca3e2513..21536e51 100644
 --- a/arch/arm/mach-sunxi/dram_sun50i_a133.c
 +++ b/arch/arm/mach-sunxi/dram_sun50i_a133.c
 @@ -766,9 +766,14 @@ static void mctl_dfi_init(const struct dram_para *para)
@@ -59,7 +59,7 @@ index ca3e251..21536e5 100644
  		break;
  	case SUNXI_DRAM_TYPE_LPDDR4:
 diff --git a/arch/arm/mach-sunxi/dram_timings/Makefile b/arch/arm/mach-sunxi/dram_timings/Makefile
-index 5de9fd5..c4a3ea0 100644
+index 5de9fd5a..c4a3ea0a 100644
 --- a/arch/arm/mach-sunxi/dram_timings/Makefile
 +++ b/arch/arm/mach-sunxi/dram_timings/Makefile
 @@ -8,5 +8,6 @@ obj-$(CONFIG_SUNXI_DRAM_H616_LPDDR3)	+= h616_lpddr3.o
@@ -71,7 +71,7 @@ index 5de9fd5..c4a3ea0 100644
  obj-$(CONFIG_SUNXI_DRAM_A523_LPDDR4)	+= a523_lpddr4.o
 diff --git a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 new file mode 100644
-index 0000000..53f3080
+index 00000000..53f30808
 --- /dev/null
 +++ b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 @@ -0,0 +1,97 @@

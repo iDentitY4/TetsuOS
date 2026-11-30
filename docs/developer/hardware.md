@@ -138,7 +138,10 @@ What it takes, from what mainline lacks:
   resets the board, so the first two test images most likely went round in a loop after
   the RAM was up: the register never showed U-Boot proper's mark. The device tree now
   has the debug UART (PB9 and PB10, as in the vendor's), and U-Boot no longer requires
-  a console.
+  a console. With that, brick-test.3 no longer powered off after a failed start but hung,
+  still at 0x54540003, so the boot stops somewhere between the RAM and U-Boot's boot
+  command. The SPL, BL31 and U-Boot proper now record each stage in the same register's
+  low byte (`board/a133/patches/README.md`).
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at

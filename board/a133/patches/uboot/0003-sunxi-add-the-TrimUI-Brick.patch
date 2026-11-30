@@ -1,4 +1,4 @@
-Subject: [PATCH 3/5] sunxi: add the TrimUI Brick
+Subject: [PATCH 3/6] sunxi: add the TrimUI Brick
 
 The TrimUI Brick has an A133P with an AXP717 PMIC and LPDDR3. The RAM
 settings are those its boot0 hands to Linux in the vendor device tree's
@@ -20,7 +20,7 @@ microSD slot: U-Boot never sees the eMMC with the vendor's system.
 
 diff --git a/configs/trimui_brick_defconfig b/configs/trimui_brick_defconfig
 new file mode 100644
-index 0000000..e27e9ed
+index 00000000..e27e9ed4
 --- /dev/null
 +++ b/configs/trimui_brick_defconfig
 @@ -0,0 +1,30 @@
@@ -56,7 +56,7 @@ index 0000000..e27e9ed
 +CONFIG_AXP_DCDC3_VOLT=1200
 diff --git a/dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts b/dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts
 new file mode 100644
-index 0000000..0688b88
+index 00000000..0688b88a
 --- /dev/null
 +++ b/dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts
 @@ -0,0 +1,146 @@

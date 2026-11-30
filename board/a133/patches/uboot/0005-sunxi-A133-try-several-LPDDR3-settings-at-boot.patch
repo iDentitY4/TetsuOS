@@ -1,4 +1,4 @@
-Subject: [PATCH 5/5] sunxi: A133: try several LPDDR3 settings at boot
+Subject: [PATCH 5/6] sunxi: A133: try several LPDDR3 settings at boot
 
 A TrimUI Brick showed no sign of life with the LPDDR3 settings its
 boot0 hands to Linux, and it has no serial console to say why. With
@@ -27,7 +27,7 @@ still refreshes in time.
  5 files changed, 183 insertions(+), 17 deletions(-)
 
 diff --git a/arch/arm/include/asm/arch-sunxi/dram.h b/arch/arm/include/asm/arch-sunxi/dram.h
-index 59e2e98..7107d69 100644
+index 59e2e980..7107d694 100644
 --- a/arch/arm/include/asm/arch-sunxi/dram.h
 +++ b/arch/arm/include/asm/arch-sunxi/dram.h
 @@ -43,6 +43,8 @@
@@ -40,13 +40,14 @@ index 59e2e98..7107d69 100644
  bool mctl_mem_matches_base(u32 offset, ulong base);
  bool mctl_check_memory(phys_addr_t addr);
 diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
-index b889c16..3e9ca95 100644
+index b889c16a..4c3f1ff0 100644
 --- a/arch/arm/mach-sunxi/Kconfig
 +++ b/arch/arm/mach-sunxi/Kconfig
-@@ -706,6 +706,15 @@ config SUNXI_DRAM_A133_LPDDR3
- 	  which use LPDDR3, such as some TrimUI Bricks. It is the same as
- 	  the H616's LPDDR3 timing.
- 
+@@ -730,6 +730,15 @@ config SUNXI_DRAM_A523_LPDDR4
+ 	  This option is the LPDDR4 timing used by the stock boot0 by
+ 	  Allwinner.
+ endchoice
++
 +config SUNXI_DRAM_A133_LPDDR3_TRIES
 +	bool "Try several LPDDR3 settings (board bring-up)"
 +	depends on SUNXI_DRAM_A133_LPDDR3
@@ -55,12 +56,11 @@ index b889c16..3e9ca95 100644
 +	  passes a memory test, and records each try in an RTC general
 +	  purpose register, so that a board without a serial console shows
 +	  which one works. For the TrimUI Brick's bring-up.
-+
- config SUNXI_DRAM_DDR2_V3S
- 	bool "DDR2 found in V3s chip"
- 	select SUNXI_DRAM_DDR2
+ endif
+ 
+ config DRAM_TYPE
 diff --git a/arch/arm/mach-sunxi/dram_helpers.c b/arch/arm/mach-sunxi/dram_helpers.c
-index 376b7d1..50537ba 100644
+index 376b7d14..50537bab 100644
 --- a/arch/arm/mach-sunxi/dram_helpers.c
 +++ b/arch/arm/mach-sunxi/dram_helpers.c
 @@ -12,16 +12,33 @@
@@ -100,7 +100,7 @@ index 376b7d1..50537ba 100644
  }
  
 diff --git a/arch/arm/mach-sunxi/dram_sun50i_a133.c b/arch/arm/mach-sunxi/dram_sun50i_a133.c
-index 21536e5..06d978a 100644
+index 21536e51..06d978a9 100644
 --- a/arch/arm/mach-sunxi/dram_sun50i_a133.c
 +++ b/arch/arm/mach-sunxi/dram_sun50i_a133.c
 @@ -26,6 +26,7 @@
@@ -321,7 +321,7 @@ index 21536e5..06d978a 100644
 +#endif
  }
 diff --git a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
-index 53f3080..3d57ec9 100644
+index 53f30808..3d57ec95 100644
 --- a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 +++ b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 @@ -16,6 +16,19 @@

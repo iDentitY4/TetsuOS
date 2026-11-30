@@ -19,6 +19,11 @@ CONFIG_AXP_DCDC2_VOLT=900
 # failed start: 0x5454TTSS, TT the try, SS 01 started, 02 trained, 03 used
 # (patches/uboot/0005). U-Boot proper adds 0x10 to SS (below), the boot script 0x20.
 CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES=y
+# Bring-up: the stages between the RAM and the boot command, in the low byte of the same
+# register (patches/uboot/0006, arm-trusted-firmware/0002): 04 SPL jumping to BL31,
+# 05 and 06 BL31, 07 U-Boot proper started, 08 board_init, 09 misc_init_r,
+# 0a board_late_init. brick-test.3 stopped after 03, the RAM.
+CONFIG_SUNXI_BRINGUP_RTC_MARKS=y
 
 # A/B root slots with fallback, as on the H700 (board/h700/uboot.fragment has the details):
 # the RAUC bootmeth boots the first slot in BOOT_ORDER with tries left, and the other one

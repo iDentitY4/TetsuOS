@@ -28,6 +28,11 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   through a power-off: 0x5454TTSS, with TT the try and SS 01 started, 02 trained and 03
   used. U-Boot proper and the boot script add 0x10 and 0x20 to SS. Once one setting is
   known to work, it goes into the defconfig and this comes out.
+- `uboot/0006-sunxi-record-the-boot-s-stages-in-an-RTC-register.patch`, for the bring-up:
+  with `SUNXI_BRINGUP_RTC_MARKS`, the SPL's jump to BL31 and U-Boot proper's board
+  hooks write their stage to the low byte of the same register, which brick-test.3 left
+  at 03 (RAM up) while the Brick hung: 04 SPL jumping to BL31, 07 U-Boot proper started,
+  08 `board_init`, 09 `misc_init_r`, 0a `board_late_init`.
 
 ## Linux
 
@@ -42,3 +47,6 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
 - `arm-trusted-firmware/0001-fix-allwinner-restart-the-watchdog-count-on-system-reset.patch`
   restarts the watchdog's count on a reset, which otherwise fails if the watchdog was
   already running with a longer timeout. The Smart Pro port found and fixed the same.
+- `arm-trusted-firmware/0002-feat-allwinner-record-BL31-s-stages-in-an-RTC-register.patch`,
+  for the bring-up: BL31 writes 05 at the end of its early setup and 06 when its platform
+  setup is done, between U-Boot's stages (`uboot/0006`).

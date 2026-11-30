@@ -1,4 +1,4 @@
-Subject: [PATCH 4/5] power: axp: set only a DCDC's voltage field in the SPL
+Subject: [PATCH 4/6] power: axp: set only a DCDC's voltage field in the SPL
 
 axp_set_dcdc() wrote the whole voltage register, clearing the bits
 outside its voltage mask. On a TrimUI Brick's AXP717, DCDC2's register
@@ -10,7 +10,7 @@ register and changes the voltage field alone.
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/power/axp_spl.c b/drivers/power/axp_spl.c
-index 0162ef5..bb51ce7 100644
+index 0162ef5e..bb51ce7a 100644
 --- a/drivers/power/axp_spl.c
 +++ b/drivers/power/axp_spl.c
 @@ -130,6 +130,7 @@ static u8 axp_mvolt_to_cfg(int mvolt, const struct axp_reg_desc_spl *reg)
