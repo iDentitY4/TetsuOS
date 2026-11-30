@@ -1,4 +1,4 @@
-Subject: [PATCH 2/3] sunxi: A133: load BL31 at the start of DRAM
+Subject: [PATCH 2/5] sunxi: A133: load BL31 at the start of DRAM
 
 TF-A's A133 port (plat/allwinner/sun50i_a133, on its master branch
 since commit a584e8632, June 2026) builds BL31 to run from DRAM
@@ -12,7 +12,7 @@ makes the same change.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
-index 32e06172..b889c16a 100644
+index 32e0617..b889c16 100644
 --- a/arch/arm/mach-sunxi/Kconfig
 +++ b/arch/arm/mach-sunxi/Kconfig
 @@ -267,7 +267,7 @@ config SUNXI_RVBAR_ALTERNATIVE

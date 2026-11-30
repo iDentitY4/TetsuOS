@@ -1,4 +1,4 @@
-Subject: [PATCH 3/3] sunxi: add the TrimUI Brick
+Subject: [PATCH 3/5] sunxi: add the TrimUI Brick
 
 The TrimUI Brick has an A133P with an AXP717 PMIC and LPDDR3. The RAM
 settings are those its boot0 hands to Linux in the vendor device tree's
@@ -13,14 +13,14 @@ which the A100's operating points allow at 0.9V to 0.94V, instead of
 microSD slot: U-Boot never sees the eMMC with the vendor's system.
 ---
  configs/trimui_brick_defconfig                |  30 ++++
- .../allwinner/sun50i-a133-trimui-brick.dts    | 131 ++++++++++++++++++
- 2 files changed, 161 insertions(+)
+ .../allwinner/sun50i-a133-trimui-brick.dts    | 146 ++++++++++++++++++
+ 2 files changed, 176 insertions(+)
  create mode 100644 configs/trimui_brick_defconfig
  create mode 100644 dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts
 
 diff --git a/configs/trimui_brick_defconfig b/configs/trimui_brick_defconfig
 new file mode 100644
-index 00000000..e27e9ed4
+index 0000000..e27e9ed
 --- /dev/null
 +++ b/configs/trimui_brick_defconfig
 @@ -0,0 +1,30 @@
@@ -56,10 +56,10 @@ index 00000000..e27e9ed4
 +CONFIG_AXP_DCDC3_VOLT=1200
 diff --git a/dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts b/dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts
 new file mode 100644
-index 00000000..eac8853d
+index 0000000..0688b88
 --- /dev/null
 +++ b/dts/upstream/src/arm64/allwinner/sun50i-a133-trimui-brick.dts
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,146 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +/*
 + * TrimUI Brick (TG3040): Allwinner A133P, AXP717 PMIC, a TCS4838 for the
@@ -89,6 +89,11 @@ index 00000000..eac8853d
 +
 +	aliases {
 +		mmc0 = &mmc0;
++		serial0 = &uart0;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
 +	};
 +
 +	reserved-memory {
@@ -121,6 +126,16 @@ index 00000000..eac8853d
 + * driver yet, so cpufreq could raise the clock without the voltage. The CPU
 + * stays at the clock U-Boot set.
 + */
++
++/*
++ * The debug UART, on PB9 and PB10 as in the vendor's device tree. U-Boot
++ * proper stops without a serial console.
++ */
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_pb_pins>;
++	status = "okay";
++};
 +
 +/* microSD, card detect on PF6 */
 +&mmc0 {

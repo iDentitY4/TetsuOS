@@ -128,12 +128,17 @@ without a serial adapter. So far nothing of it has run on a Brick.
 What it takes, from what mainline lacks:
 
 - **The RAM.** U-Boot's A133 driver had no LPDDR3 timings; `patches/uboot/0001` adds the
-  H616's, which the Brick's boot0 matches. The first test image, with the settings its
-  boot0 passed to Linux (the vendor device tree's `/dram` node), showed no sign of life
-  and never reached Linux. So the SPL now tries six LPDDR3 settings from the vendor's
-  device tree in turn and records each try in the RTC's register 0x0700011c, which the
-  vendor's system can read afterwards (`board/a133/patches/README.md` has the codes).
-  A Brick with other RAM than LPDDR3 won't start.
+  H616's, which the Brick's boot0 matches, and works: the second test image, which tries
+  six LPDDR3 settings in turn and records each try in the RTC's register 0x0700011c
+  (`board/a133/patches/README.md` has the codes), left 0x54540003 there on the tester's
+  Brick. That is the first setting, the one its boot0 passed to Linux (the vendor device
+  tree's `/dram` node), trained and passing the memory test. A Brick with other RAM than
+  LPDDR3 won't start.
+- **A serial console in the device tree.** U-Boot proper panics without one, which
+  resets the board, so the first two test images most likely went round in a loop after
+  the RAM was up: the register never showed U-Boot proper's mark. The device tree now
+  has the debug UART (PB9 and PB10, as in the vendor's), and U-Boot no longer requires
+  a console.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at

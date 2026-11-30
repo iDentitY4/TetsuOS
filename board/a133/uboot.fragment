@@ -3,6 +3,11 @@
 # Boot straight away. The default waits 2 seconds for a key on the serial console.
 CONFIG_BOOTDELAY=0
 
+# Without a serial console U-Boot proper panics, which resets the board: brick-test.1
+# and .2 most likely looped like that, as the Brick's device tree had no UART. It has one
+# now, and this keeps a console problem from stopping a device no one can watch anyway.
+# CONFIG_REQUIRE_SERIAL_CONSOLE is not set
+
 # DCDC2 is on at boot and its use is unknown (the vendor's device tree only names it
 # axp2202-dcdc2), but the SPL always programs it, and 0 would turn it off. Under the
 # vendor's system its register (0x84) reads 0xa8: 900 mV, plus bit 7, which the SPL keeps

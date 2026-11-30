@@ -1,4 +1,4 @@
-Subject: [PATCH] sunxi: A133: try several LPDDR3 settings at boot
+Subject: [PATCH 5/5] sunxi: A133: try several LPDDR3 settings at boot
 
 A TrimUI Brick showed no sign of life with the LPDDR3 settings its
 boot0 hands to Linux, and it has no serial console to say why. With
@@ -27,7 +27,7 @@ still refreshes in time.
  5 files changed, 183 insertions(+), 17 deletions(-)
 
 diff --git a/arch/arm/include/asm/arch-sunxi/dram.h b/arch/arm/include/asm/arch-sunxi/dram.h
-index 59e2e980..7107d694 100644
+index 59e2e98..7107d69 100644
 --- a/arch/arm/include/asm/arch-sunxi/dram.h
 +++ b/arch/arm/include/asm/arch-sunxi/dram.h
 @@ -43,6 +43,8 @@
@@ -40,7 +40,7 @@ index 59e2e980..7107d694 100644
  bool mctl_mem_matches_base(u32 offset, ulong base);
  bool mctl_check_memory(phys_addr_t addr);
 diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
-index b889c16a..3e9ca956 100644
+index b889c16..3e9ca95 100644
 --- a/arch/arm/mach-sunxi/Kconfig
 +++ b/arch/arm/mach-sunxi/Kconfig
 @@ -706,6 +706,15 @@ config SUNXI_DRAM_A133_LPDDR3
@@ -60,7 +60,7 @@ index b889c16a..3e9ca956 100644
  	bool "DDR2 found in V3s chip"
  	select SUNXI_DRAM_DDR2
 diff --git a/arch/arm/mach-sunxi/dram_helpers.c b/arch/arm/mach-sunxi/dram_helpers.c
-index 376b7d14..50537bab 100644
+index 376b7d1..50537ba 100644
 --- a/arch/arm/mach-sunxi/dram_helpers.c
 +++ b/arch/arm/mach-sunxi/dram_helpers.c
 @@ -12,16 +12,33 @@
@@ -100,7 +100,7 @@ index 376b7d14..50537bab 100644
  }
  
 diff --git a/arch/arm/mach-sunxi/dram_sun50i_a133.c b/arch/arm/mach-sunxi/dram_sun50i_a133.c
-index 21536e51..06d978a9 100644
+index 21536e5..06d978a 100644
 --- a/arch/arm/mach-sunxi/dram_sun50i_a133.c
 +++ b/arch/arm/mach-sunxi/dram_sun50i_a133.c
 @@ -26,6 +26,7 @@
@@ -321,7 +321,7 @@ index 21536e51..06d978a9 100644
 +#endif
  }
 diff --git a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
-index 53f30808..3d57ec95 100644
+index 53f3080..3d57ec9 100644
 --- a/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 +++ b/arch/arm/mach-sunxi/dram_timings/a133_lpddr3.c
 @@ -16,6 +16,19 @@

@@ -3,8 +3,10 @@ Subject: [PATCH] arm64: dts: allwinner: add the TrimUI Brick
 The TrimUI Brick has an A133P with an AXP717 PMIC, a TCS4838 for the
 CPU, LPDDR3 and a microSD slot. This first device tree has what is
 needed to reach it over USB: the microSD slot (card detect on PF6,
-supplied by CLDO3), the AXP717 with the RAM and I/O rails, and the
-USB-C port as a USB device.
+supplied by CLDO3), the AXP717 with the RAM and I/O rails, the USB-C
+port as a USB device, and the debug UART on PB9 and PB10 as the
+console, without which U-Boot proper, which shares this device tree,
+stops.
 
 It has no CPU operating points, because the TCS4838 has no driver
 yet and cpufreq would raise the clock without the voltage. The eMMC,
@@ -13,8 +15,8 @@ display, sound, buttons and Wi-Fi. The values come from the vendor
 device tree of a running unit (TetsuOS issue #48).
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |   1 +
- .../allwinner/sun50i-a133-trimui-brick.dts    | 131 ++++++++++++++++++
- 2 files changed, 132 insertions(+)
+ .../allwinner/sun50i-a133-trimui-brick.dts    | 146 ++++++++++++++++++
+ 2 files changed, 147 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
 
 diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
@@ -31,10 +33,10 @@ index 53e6b70..eea337f 100644
  dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h5-emlid-neutis-n5-devboard.dtb
 diff --git a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
 new file mode 100644
-index 0000000..eac8853
+index 0000000..0688b88
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,146 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +/*
 + * TrimUI Brick (TG3040): Allwinner A133P, AXP717 PMIC, a TCS4838 for the
@@ -64,6 +66,11 @@ index 0000000..eac8853
 +
 +	aliases {
 +		mmc0 = &mmc0;
++		serial0 = &uart0;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
 +	};
 +
 +	reserved-memory {
@@ -96,6 +103,16 @@ index 0000000..eac8853
 + * driver yet, so cpufreq could raise the clock without the voltage. The CPU
 + * stays at the clock U-Boot set.
 + */
++
++/*
++ * The debug UART, on PB9 and PB10 as in the vendor's device tree. U-Boot
++ * proper stops without a serial console.
++ */
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_pb_pins>;
++	status = "okay";
++};
 +
 +/* microSD, card detect on PF6 */
 +&mmc0 {
