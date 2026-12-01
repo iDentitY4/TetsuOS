@@ -1,7 +1,10 @@
 # Added to trimui_brick_defconfig (patches/uboot/0003), which has the RAM settings.
 
-# Boot straight away. The default waits 2 seconds for a key on the serial console.
-CONFIG_BOOTDELAY=0
+# Boot straight away, without checking the console for a key: even at 0, autoboot reads
+# the serial console once, and a byte from the UART's RX pin (PB10), which nothing may
+# drive on the Brick, stops it at U-Boot's prompt. brick-test.4 got as far as
+# board_late_init (0x0a) and no further, which that would explain. -2 skips the check.
+CONFIG_BOOTDELAY=-2
 
 # Without a serial console U-Boot proper panics, which resets the board: brick-test.1
 # and .2 most likely looped like that, as the Brick's device tree had no UART. It has one
@@ -22,7 +25,8 @@ CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES=y
 # Bring-up: the stages between the RAM and the boot command, in the low byte of the same
 # register (patches/uboot/0006, arm-trusted-firmware/0002): 04 SPL jumping to BL31,
 # 05 and 06 BL31, 07 U-Boot proper started, 08 board_init, 09 misc_init_r,
-# 0a board_late_init. brick-test.3 stopped after 03, the RAM.
+# 0a board_late_init, 0b after initr_net, 0c the main loop. brick-test.3 stopped after
+# 03, the RAM, and brick-test.4 at 0a.
 CONFIG_SUNXI_BRINGUP_RTC_MARKS=y
 
 # A/B root slots with fallback, as on the H700 (board/h700/uboot.fragment has the details):

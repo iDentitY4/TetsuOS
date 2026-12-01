@@ -141,7 +141,9 @@ What it takes, from what mainline lacks:
   a console. With that, brick-test.3 no longer powered off after a failed start but hung,
   still at 0x54540003, so the boot stops somewhere between the RAM and U-Boot's boot
   command. The SPL, BL31 and U-Boot proper now record each stage in the same register's
-  low byte (`board/a133/patches/README.md`).
+  low byte (`board/a133/patches/README.md`). brick-test.4 left 0x5454000a: U-Boot proper ran up to
+  `board_late_init`. The likely cause is autoboot reading a byte from the UART's
+  unconnected RX pin and stopping at the prompt, which `BOOTDELAY=-2` prevents.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at

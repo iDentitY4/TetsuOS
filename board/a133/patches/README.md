@@ -32,7 +32,8 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   with `SUNXI_BRINGUP_RTC_MARKS`, the SPL's jump to BL31 and U-Boot proper's board
   hooks write their stage to the low byte of the same register, which brick-test.3 left
   at 03 (RAM up) while the Brick hung: 04 SPL jumping to BL31, 07 U-Boot proper started,
-  08 `board_init`, 09 `misc_init_r`, 0a `board_late_init`.
+  08 `board_init`, 09 `misc_init_r`, 0a `board_late_init`, 0b after `initr_net`, 0c the
+  main loop.
 
 ## Linux
 
