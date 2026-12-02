@@ -144,6 +144,9 @@ What it takes, from what mainline lacks:
   low byte (`board/a133/patches/README.md`). brick-test.4 left 0x5454000a: U-Boot proper ran up to
   `board_late_init`. The likely cause is autoboot reading a byte from the UART's
   unconnected RX pin and stopping at the prompt, which `BOOTDELAY=-2` prevents.
+  brick-test.5 then reached the main loop (0x5454000c) but not the boot command's mark:
+  the command ORed the mark in with a bare `|`, a syntax error to U-Boot's old hush
+  parser, which then runs none of it. It now adds the mark with `+`.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at

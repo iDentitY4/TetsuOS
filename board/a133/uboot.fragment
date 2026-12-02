@@ -39,4 +39,7 @@ CONFIG_BOOTMETH_RAUC_DEFAULT_TRIES=3
 CONFIG_BOOTMETH_RAUC_RESET_ALL_ZERO_TRIES=y
 CONFIG_ENV_FAT_DEVICE_AND_PART=":1"
 CONFIG_ENV_REDUNDANT=y
-CONFIG_BOOTCOMMAND="setexpr.l tetsu_try *0x0700011c | 0x10; mw.l 0x0700011c ${tetsu_try}; bootflow scan; run distro_bootcmd"
+# The first two commands mark the boot command's start (+0x10). They add rather than OR:
+# a bare | is a syntax error to U-Boot's hush, which then runs none of the command, and
+# brick-test.5 stopped at the main loop (0c) with this command written with |.
+CONFIG_BOOTCOMMAND="setexpr.l tetsu_try *0x0700011c + 0x10; mw.l 0x0700011c ${tetsu_try}; bootflow scan; run distro_bootcmd"

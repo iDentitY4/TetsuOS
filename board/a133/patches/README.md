@@ -26,7 +26,7 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   (`brick-test.1`, with boot0's settings only) showed no sign of life. Each try is
   recorded in the RTC's general purpose register 7 (0x0700011c), which keeps its value
   through a power-off: 0x5454TTSS, with TT the try and SS 01 started, 02 trained and 03
-  used. U-Boot proper and the boot script add 0x10 and 0x20 to SS. Once one setting is
+  used. U-Boot's boot command and the boot script add 0x10 and 0x20 to SS. Once one setting is
   known to work, it goes into the defconfig and this comes out.
 - `uboot/0006-sunxi-record-the-boot-s-stages-in-an-RTC-register.patch`, for the bring-up:
   with `SUNXI_BRINGUP_RTC_MARKS`, the SPL's jump to BL31 and U-Boot proper's board
