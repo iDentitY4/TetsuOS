@@ -147,6 +147,9 @@ What it takes, from what mainline lacks:
   brick-test.5 then reached the main loop (0x5454000c) but not the boot command's mark:
   the command ORed the mark in with a bare `|`, a syntax error to U-Boot's old hush
   parser, which then runs none of it. It now adds the mark with `+`.
+  brick-test.6 reached the boot script (0x5454003c). brick-test.7 adds 0x40 if `sysboot`
+  returns and 0x80 from the first init script, to tell a kernel that never started from
+  one that hangs before userspace.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at
