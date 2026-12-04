@@ -1,0 +1,69 @@
+#!/bin/sh
+# Bring-up only, installed by board/a133/post-build.sh. The Brick has no serial adapter
+# and, so far, no working USB, so this leaves what Linux does on the card's TETSU-BOOT
+# partition, and marks in the RTC register U-Boot uses (board/a133/patches/README.md)
+# that userspace started: 0x80. The register needs clk_ignore_unused (extlinux.conf), as
+# the kernel otherwise turns off the RTC's bus clock, which nothing in the device tree uses.
+
+[ "$1" = start ] || exit 0
+
+mark=$(devmem 0x0700011c 32) && devmem 0x0700011c 32 $((mark | 0x80))
+
+LOG_DIR=/mnt/bringup
+
+snapshot() {
+	{
+		echo "== uptime"; cat /proc/uptime
+		echo "== processes"; ps
+		echo "== mounts"; cat /proc/mounts
+		echo "== partitions"; cat /proc/partitions
+		echo "== usb controller"
+		ls -l /sys/class/udc
+		for u in /sys/class/udc/*; do
+			echo "$u: state=$(cat "$u/state" 2>/dev/null) function=$(cat "$u/function" 2>/dev/null)"
+		done
+		echo "== network"; ifconfig -a
+		echo "== deferred probes"; cat /sys/kernel/debug/devices_deferred
+		echo "== regulators"
+		for r in /sys/class/regulator/*; do
+			echo "$r: $(cat "$r/name" 2>/dev/null) $(cat "$r/state" 2>/dev/null) $(cat "$r/microvolts" 2>/dev/null)"
+		done
+		# The PMIC's registers: VBUS, the USB-C port's CC state and the rails
+		echo "== pmic registers"; cat /sys/kernel/debug/regmap/*0034*/registers
+		# The vendor's USB setup uses PH8 (ID), PH12 and PH13 (VBUS detect)
+		echo "== gpio"; cat /sys/kernel/debug/gpio
+		echo "== pin mux"; cat /sys/kernel/debug/pinctrl/300b000.pinctrl/pinmux-pins
+		# The USB PHY's control registers and PMU0 (reads have no side effects)
+		echo "== usb phy"
+		for a in 0x05100400 0x05100404 0x05100408 0x0510040c 0x05100410 0x05100414 \
+			0x05100418 0x0510041c 0x05100420 0x05100424 0x05101800 0x05101804 \
+			0x05101808 0x0510180c 0x05101810; do
+			echo "$a $(devmem $a 32)"
+		done
+		echo "== dmesg"; dmesg
+	} > "$LOG_DIR/bringup-log.tmp" 2>&1
+	mv "$LOG_DIR/bringup-log.tmp" "$LOG_DIR/bringup-log.txt"
+	sync
+}
+
+log_boot() {
+	mount -t debugfs none /sys/kernel/debug 2>/dev/null
+	dev=""
+	for _ in $(seq 50); do
+		dev="$(blkid | grep 'LABEL="TETSU-BOOT"' | head -n 1 | cut -d: -f1)"
+		[ -n "$dev" ] && break
+		sleep 0.2
+	done
+	[ -n "$dev" ] || return
+	mkdir -p "$LOG_DIR"
+	mount -t vfat "$dev" "$LOG_DIR" || return
+	# Rewritten at these seconds since the kernel started, so a hang leaves the last one
+	for at in 3 6 10 15 20 30 45 60 90 120 180; do
+		now=$(cut -d. -f1 /proc/uptime)
+		[ "$now" -lt "$at" ] && sleep $((at - now))
+		snapshot
+	done
+	umount "$LOG_DIR"
+}
+
+log_boot </dev/null >/dev/null 2>&1 &
