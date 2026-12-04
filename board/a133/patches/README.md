@@ -28,7 +28,9 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   through a power-off: 0x5454TTSS, with TT the try and SS 01 started, 02 trained and 03
   used. U-Boot's boot command and the boot script add 0x10 and 0x20 to SS, the boot
   script 0x40 if `sysboot` returns (no kernel started), and the first init script
-  (`S00bringup`, written by `board/a133/post-build.sh`) 0x80. Once one setting is
+  (`board/a133/bringup/S00bringup`) 0x80. That one needs `clk_ignore_unused` in
+  `extlinux.conf`: Linux otherwise turns off the RTC's bus clock before init, and the
+  write is lost. It also keeps rewriting `bringup-log.txt` on TETSU-BOOT for 3 minutes. Once one setting is
   known to work, it goes into the defconfig and this comes out.
 - `uboot/0006-sunxi-record-the-boot-s-stages-in-an-RTC-register.patch`, for the bring-up:
   with `SUNXI_BRINGUP_RTC_MARKS`, the SPL's jump to BL31 and U-Boot proper's board

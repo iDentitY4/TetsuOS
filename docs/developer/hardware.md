@@ -150,6 +150,10 @@ What it takes, from what mainline lacks:
   brick-test.6 reached the boot script (0x5454003c). brick-test.7 adds 0x40 if `sysboot`
   returns and 0x80 from the first init script, to tell a kernel that never started from
   one that hangs before userspace.
+  Its card then had TETSU-DATA, which only the device adds, so Linux had reached
+  userspace on brick-test.6 already; brick-test.7's 0x80 was lost because Linux turns
+  off the RTC's unused bus clock. Neither start left `bootlog.txt` or a USB device.
+  brick-test.8 keeps that clock on and writes `bringup-log.txt` to TETSU-BOOT from 3 s on.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at
