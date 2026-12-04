@@ -154,6 +154,10 @@ What it takes, from what mainline lacks:
   userspace on brick-test.6 already; brick-test.7's 0x80 was lost because Linux turns
   off the RTC's unused bus clock. Neither start left `bootlog.txt` or a USB device.
   brick-test.8 keeps that clock on and writes `bringup-log.txt` to TETSU-BOOT from 3 s on.
+  Its log showed Linux fully up, the USB gadget bound and `usb0` configured, but the
+  controller `not attached`: it never saw the PC. Six AXP717 rails that the vendor's
+  boot0 turns on were off, and ALDO3 was at 1.8V instead of 3.3V. brick-test.9 sets
+  them all as boot0 does and logs the PMIC's registers, the GPIOs and the USB PHY.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at

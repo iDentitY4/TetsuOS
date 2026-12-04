@@ -42,8 +42,9 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
 ## Linux
 
 - `linux/0001-arm64-dts-allwinner-add-the-TrimUI-Brick.patch` adds the Brick's device
-  tree: the microSD slot, the AXP717 with the RAM and I/O rails, and the USB-C port as a
-  USB device. It has no CPU operating points, as the CPU's regulator (a TCS4838) has no
+  tree: the microSD slot, the AXP717 with its rails as the vendor's boot0 sets them (its
+  device tree's `power_sply` node: ALDO3, for one, is 3.3V there and 1.8V from the PMIC),
+  and the USB-C port as a USB device. It has no CPU operating points, as the CPU's regulator (a TCS4838) has no
   driver, and the eMMC stays disabled: `/usr/sbin/cards` would take it for the H700's
   second card slot.
 

@@ -28,6 +28,18 @@ snapshot() {
 		for r in /sys/class/regulator/*; do
 			echo "$r: $(cat "$r/name" 2>/dev/null) $(cat "$r/state" 2>/dev/null) $(cat "$r/microvolts" 2>/dev/null)"
 		done
+		# The PMIC's registers: VBUS, the USB-C port's CC state and the rails
+		echo "== pmic registers"; cat /sys/kernel/debug/regmap/*0034*/registers
+		# The vendor's USB setup uses PH8 (ID), PH12 and PH13 (VBUS detect)
+		echo "== gpio"; cat /sys/kernel/debug/gpio
+		echo "== pin mux"; cat /sys/kernel/debug/pinctrl/300b000.pinctrl/pinmux-pins
+		# The USB PHY's control registers and PMU0 (reads have no side effects)
+		echo "== usb phy"
+		for a in 0x05100400 0x05100404 0x05100408 0x0510040c 0x05100410 0x05100414 \
+			0x05100418 0x0510041c 0x05100420 0x05100424 0x05101800 0x05101804 \
+			0x05101808 0x0510180c 0x05101810; do
+			echo "$a $(devmem $a 32)"
+		done
 		echo "== dmesg"; dmesg
 	} > "$LOG_DIR/bringup-log.tmp" 2>&1
 	mv "$LOG_DIR/bringup-log.tmp" "$LOG_DIR/bringup-log.txt"
