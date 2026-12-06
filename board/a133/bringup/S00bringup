@@ -40,6 +40,9 @@ snapshot() {
 			0x05101808 0x0510180c 0x05101810; do
 			echo "$a $(devmem $a 32)"
 		done
+		# The controller's POWER (0x40: soft connect, high speed) and DEVCTL (0x41: session,
+		# VBUS level), bytes on sunxi; 0x70 and 0x99 under the vendor's system with a PC
+		echo "power $(devmem 0x05100040 8) devctl $(devmem 0x05100041 8)"
 		echo "== dmesg"; dmesg
 	} > "$LOG_DIR/bringup-log.tmp" 2>&1
 	mv "$LOG_DIR/bringup-log.tmp" "$LOG_DIR/bringup-log.txt"

@@ -48,6 +48,17 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   driver, and the eMMC stays disabled: `/usr/sbin/cards` would take it for the H700's
   second card slot.
 
+- `linux/0002` to `0006` make the USB PHY work on the A133. They are the TrimUI Smart
+  Pro port's (github.com/leow149/trimui-a133-mainline-port, its patches 0002, 0039, 0040,
+  0041 and 0067), unchanged; they apply to 7.2.15 with offsets only. Mainline drives the
+  A100's PHY as the D1's, which leaves out what the A133 needs: PHY1 as the "SIDDQ
+  helper" (its clock, reset and SIDDQ, as PHY2 on the H616), the analog tuning, and a
+  pulse on PHY register 0x3c (the vendor's UsbPhyEndReset). Without them the Brick's
+  gadget was bound but never seen by the PC (brick-test.8 and .9: `not attached`, with
+  PHYCTL 0x22 where the vendor's system has 0x20). 0006 gives the PHY the EHCI bus
+  clocks, which its PMU registers need, and 0002 fixes the helper path turning off the
+  wrong PHY's clock.
+
 ## TF-A
 
 - `arm-trusted-firmware/0001-fix-allwinner-restart-the-watchdog-count-on-system-reset.patch`
