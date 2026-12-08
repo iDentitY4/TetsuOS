@@ -201,6 +201,24 @@ const RG_CUBEXX: Profile = Profile {
     fifty_hz: false,
 };
 
+/// The Brick (A133P, `board/a133`), on the same power chip: 1024x768 at 51 MHz over
+/// 1080 x 784 pixels a frame. Its XR829 has no driver yet, so no Wi-Fi or Bluetooth.
+/// 3000 mAh is the vendor device tree's battery capacity.
+const TRIMUI_BRICK: Profile = Profile {
+    compatible: "trimui,brick",
+    name: "TrimUI Brick",
+    device_tree: "boot/allwinner/sun50i-a133-trimui-brick.dtb",
+    battery: AXP717_BATTERY,
+    usb_power: AXP717_USB,
+    backlight: BACKLIGHT,
+    battery_mah: 3000,
+    wireless: false,
+    hostname: "tetsu-brick",
+    panel_hz: 51_000_000.0 / (1080.0 * 784.0),
+    second_panel_hz: 51_000_000.0 / (1080.0 * 784.0),
+    fifty_hz: false,
+};
+
 const PROFILES: &[Profile] = &[
     RG35XX_SP,
     RG35XX_PLUS,
@@ -212,6 +230,7 @@ const PROFILES: &[Profile] = &[
     RG34XX,
     RG34XX_SP,
     RG_CUBEXX,
+    TRIMUI_BRICK,
 ];
 
 /// The profile for a `compatible` property: names ending in NUL, the device's own first.
@@ -244,14 +263,19 @@ mod tests {
         assert_eq!(find(b"anbernic,rg35xx-sp\0allwinner,sun50i-h700\0").map(|p| p.name), Some("Anbernic RG35XX SP"));
         assert_eq!(find(b"anbernic,rg35xx-plus\0allwinner,sun50i-h700\0").map(|p| p.name), Some("Anbernic RG35XX Plus"));
         assert!(find(b"allwinner,sun50i-h700\0").is_none(), "the chip alone isn't a device");
+        assert_eq!(find(b"trimui,brick\0allwinner,sun50i-a100\0").map(|p| p.name), Some("TrimUI Brick"));
         assert!(find(b"").is_none());
     }
 
     #[test]
     fn each_device_tree_and_hostname_is_named_after_the_device() {
         for profile in PROFILES {
-            let model = profile.compatible.strip_prefix("anbernic,").unwrap();
-            assert_eq!(profile.device_tree, format!("boot/allwinner/sun50i-h700-anbernic-{model}.dtb"));
+            let (vendor, model) = profile.compatible.split_once(',').unwrap();
+            let device_tree = match vendor {
+                "anbernic" => format!("boot/allwinner/sun50i-h700-anbernic-{model}.dtb"),
+                _ => format!("boot/allwinner/sun50i-a133-{vendor}-{model}.dtb"),
+            };
+            assert_eq!(profile.device_tree, device_tree);
             // As S16hostname makes it, so the launcher and the system agree
             assert_eq!(profile.hostname, format!("tetsu-{}", model.replace('-', "")));
             assert!(crate::wifi::network::valid_hostname(profile.hostname), "{}", profile.hostname);
@@ -267,7 +291,8 @@ mod tests {
     }
 
     #[test]
-    fn only_the_2024_lacks_wifi_and_bluetooth() {
-        assert!(PROFILES.iter().all(|profile| profile.wireless == (profile.compatible != "anbernic,rg35xx-2024")));
+    fn only_the_2024_and_the_brick_lack_wifi_and_bluetooth() {
+        let without = ["anbernic,rg35xx-2024", "trimui,brick"];
+        assert!(PROFILES.iter().all(|profile| profile.wireless != without.contains(&profile.compatible)));
     }
 }
