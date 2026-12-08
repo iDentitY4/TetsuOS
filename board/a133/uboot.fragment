@@ -2,8 +2,8 @@
 
 # Boot straight away, without checking the console for a key: even at 0, autoboot reads
 # the serial console once, and a byte from the UART's RX pin (PB10), which nothing may
-# drive on the Brick, stops it at U-Boot's prompt. brick-test.4 got as far as
-# board_late_init (0x0a) and no further, which that would explain. -2 skips the check.
+# drive on the Brick, stops it at U-Boot's prompt: brick-test.4 stopped there, and
+# brick-test.5, with -2, which skips the check, went on to the boot command.
 CONFIG_BOOTDELAY=-2
 
 # Without a serial console U-Boot proper panics, which resets the board: brick-test.1
@@ -17,18 +17,6 @@ CONFIG_BOOTDELAY=-2
 # (patches/uboot/0004). U-Boot's AXP717 default would be 1000 mV.
 CONFIG_AXP_DCDC2_VOLT=900
 
-# Bring-up: try several LPDDR3 settings until one works, and record each try in the RTC's
-# general purpose register 7 (0x0700011c), which the vendor's system can read after a
-# failed start: 0x5454TTSS, TT the try, SS 01 started, 02 trained, 03 used
-# (patches/uboot/0005). U-Boot proper adds 0x10 to SS (below), the boot script 0x20.
-CONFIG_SUNXI_DRAM_A133_LPDDR3_TRIES=y
-# Bring-up: the stages between the RAM and the boot command, in the low byte of the same
-# register (patches/uboot/0006, arm-trusted-firmware/0002): 04 SPL jumping to BL31,
-# 05 and 06 BL31, 07 U-Boot proper started, 08 board_init, 09 misc_init_r,
-# 0a board_late_init, 0b after initr_net, 0c the main loop. brick-test.3 stopped after
-# 03, the RAM, and brick-test.4 at 0a.
-CONFIG_SUNXI_BRINGUP_RTC_MARKS=y
-
 # A/B root slots with fallback, as on the H700 (board/h700/uboot.fragment has the details):
 # the RAUC bootmeth boots the first slot in BOOT_ORDER with tries left, and the other one
 # after 3 failed tries. The count is kept on TETSU-BOOT (partition 1), in two copies.
@@ -39,7 +27,4 @@ CONFIG_BOOTMETH_RAUC_DEFAULT_TRIES=3
 CONFIG_BOOTMETH_RAUC_RESET_ALL_ZERO_TRIES=y
 CONFIG_ENV_FAT_DEVICE_AND_PART=":1"
 CONFIG_ENV_REDUNDANT=y
-# The first two commands mark the boot command's start (+0x10). They add rather than OR:
-# a bare | is a syntax error to U-Boot's hush, which then runs none of the command, and
-# brick-test.5 stopped at the main loop (0c) with this command written with |.
-CONFIG_BOOTCOMMAND="setexpr.l tetsu_try *0x0700011c + 0x10; mw.l 0x0700011c ${tetsu_try}; bootflow scan; run distro_bootcmd"
+CONFIG_BOOTCOMMAND="bootflow scan; run distro_bootcmd"
