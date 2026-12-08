@@ -110,59 +110,42 @@ shows as a 1 Hz green blink.
 
 ## TrimUI Brick
 
-A second board, `board/a133`, is being brought up for the TrimUI Brick (issue #48). Its
-first goal is a card that starts and can be reached with SSH over the USB-C cable at
-`10.35.35.1`, without a screen. No Brick is here: a tester with one runs the builds, and
-without a serial adapter. So far nothing of it has run on a Brick.
+A second board, `board/a133`, supports the TrimUI Brick (issue #48). No Brick is here: a
+tester with one runs the builds, without a serial adapter. Since brick-test.10 the Brick
+starts from the card and can be reached with SSH over the USB-C cable at `10.35.35.1`.
+brick-test.11 adds the panel, the controls and the vibration motor, not yet run.
 
 | Part | Details |
 | --- | --- |
 | SoC | Allwinner A133P: 4× Cortex-A53, a PowerVR GPU (`pvrsrvkm` in the vendor's system; not needed, as the launcher draws in software) |
 | RAM | LPDDR3 at 672 MHz on the tester's unit; the vendor's device tree has settings for DDR3, DDR4 and LPDDR4 too, so units differ |
-| Display | 1024x768 MIPI DSI, 4 lanes, OTM1289A, 60.2 Hz. Not in mainline yet |
+| Display | 1024x768 MIPI DSI, 4 lanes, a Jadard JD9168 (the vendor's device tree calls its driver otm1289a), 60.2 Hz |
 | PMIC | AXP717 (the vendor calls it the AXP2202) on the PRCM's I2C at 0x34: register 0x03 reads 0xff, as TF-A expects of one. The CPU's own regulator is a TCS4838 at 0x41 |
 | Wi-Fi / Bluetooth | XRadio XR829 (SDIO `0a9e:2282`), with no mainline driver |
 | Storage | microSD (`mmc0`, card detect PF6) and eMMC (`mmc2`, the vendor's system) |
-| Buttons | Volume keys on the LRADC; the others through `trimui_inputd`, a vendor program that makes them a uinput device ("TRIMUI Player1"). It opens no serial port or GPIO device, so where it reads them is not known yet |
+| Buttons | GPIOs, active low, which the vendor's system reads through `trimui_inputd` and gives a uinput device ("TRIMUI Player1"); volume keys on PD20 and PD21; the vibration motor on PH3 |
 
 What it takes, from what mainline lacks:
 
 - **The RAM.** U-Boot's A133 driver had no LPDDR3 timings; `patches/uboot/0001` adds the
-  H616's, which the Brick's boot0 matches, and works: the second test image, which tries
-  six LPDDR3 settings in turn and records each try in the RTC's register 0x0700011c
-  (`board/a133/patches/README.md` has the codes), left 0x54540003 there on the tester's
-  Brick. That is the first setting, the one its boot0 passed to Linux (the vendor device
-  tree's `/dram` node), trained and passing the memory test. A Brick with other RAM than
-  LPDDR3 won't start.
-- **A serial console in the device tree.** U-Boot proper panics without one, which
-  resets the board, so the first two test images most likely went round in a loop after
-  the RAM was up: the register never showed U-Boot proper's mark. The device tree now
-  has the debug UART (PB9 and PB10, as in the vendor's), and U-Boot no longer requires
-  a console. With that, brick-test.3 no longer powered off after a failed start but hung,
-  still at 0x54540003, so the boot stops somewhere between the RAM and U-Boot's boot
-  command. The SPL, BL31 and U-Boot proper now record each stage in the same register's
-  low byte (`board/a133/patches/README.md`). brick-test.4 left 0x5454000a: U-Boot proper ran up to
-  `board_late_init`. The likely cause is autoboot reading a byte from the UART's
-  unconnected RX pin and stopping at the prompt, which `BOOTDELAY=-2` prevents.
-  brick-test.5 then reached the main loop (0x5454000c) but not the boot command's mark:
-  the command ORed the mark in with a bare `|`, a syntax error to U-Boot's old hush
-  parser, which then runs none of it. It now adds the mark with `+`.
-  brick-test.6 reached the boot script (0x5454003c). brick-test.7 adds 0x40 if `sysboot`
-  returns and 0x80 from the first init script, to tell a kernel that never started from
-  one that hangs before userspace.
-  Its card then had TETSU-DATA, which only the device adds, so Linux had reached
-  userspace on brick-test.6 already; brick-test.7's 0x80 was lost because Linux turns
-  off the RTC's unused bus clock. Neither start left `bootlog.txt` or a USB device.
-  brick-test.8 keeps that clock on and writes `bringup-log.txt` to TETSU-BOOT from 3 s on.
-  Its log showed Linux fully up, the USB gadget bound and `usb0` configured, but the
-  controller `not attached`: it never saw the PC. Six AXP717 rails that the vendor's
-  boot0 turns on were off, and ALDO3 was at 1.8V instead of 3.3V. brick-test.9 sets
-  them all as boot0 does and logs the PMIC's registers, the GPIOs and the USB PHY.
-  That changed nothing, but the PHY registers read under the vendor's system differed in
-  PHYCTL (0x20 there, 0x22 here). Mainline drives the A100's USB PHY as the D1's, which
-  leaves out PHY1's power, the analog tuning and a reset pulse the A133 needs; the TrimUI
-  Smart Pro port's PHY patches add them, and brick-test.10 has them
-  (`board/a133/patches/README.md`).
+  H616's, which the Brick's boot0 matches. Its boot0's settings (the vendor device tree's
+  `/dram` node) work. A Brick with other RAM than LPDDR3 won't start.
+- **U-Boot without a watched console.** U-Boot proper panics without a serial console,
+  which resets the board, so the device tree has the debug UART (PB9 and PB10) and U-Boot
+  doesn't require one. With a console, autoboot reads a byte from the UART's
+  unconnected RX pin and stops at its prompt, which `BOOTDELAY=-2` prevents.
+- **The USB PHY.** Mainline drives the A100's USB PHY as the D1's, which leaves out PHY1's
+  power, the analog tuning and a reset pulse the A133 needs: the gadget was bound but the
+  PC never saw it. The TrimUI Smart Pro port's PHY patches add them.
+- **The PMIC's rails.** Six AXP717 rails that the vendor's boot0 turns on were off, and
+  ALDO3 was at 1.8V instead of 3.3V. The device tree sets them as boot0 does.
+- **The display.** The Smart Pro port's A133 display pipeline (display engine, TCON,
+  DSI, PWM, IOMMU), the DSI lanes on PD0..PD9 switched to DSI, and a panel driver with
+  the JD9168's init sequence from github.com/jkingston/trimui-brick-kernel.
+- **How it was found.** Without a serial adapter, test images marked each stage of the
+  start in the RTC's general purpose register 7 (0x0700011c), which keeps its value
+  through a power-off and which the tester read under the vendor's system, then wrote a
+  log to TETSU-BOOT. That took ten images; the git history of `board/a133` has them.
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at
@@ -179,6 +162,6 @@ What it takes, from what mainline lacks:
   card. The Brick tries the microSD card first, so a test card leaves the vendor's system
   alone.
 
-The rest (the display, buttons, sound, Wi-Fi, battery and sleep) comes after the first
-start. `board/a133/patches/README.md` describes each patch.
+Still to come: CPU scaling (the TCS4838), sound, Wi-Fi and Bluetooth, the battery and
+sleep. `board/a133/patches/README.md` describes each patch.
 

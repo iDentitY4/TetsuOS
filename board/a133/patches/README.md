@@ -1,9 +1,12 @@
 # A133 patches
 
-The A133 board, so far the TrimUI Brick only (issue #48), is a bring-up: these patches
-are what it needs to start from the microSD card and be reached over USB. The values
-in them come from the vendor's device tree of a running Brick (its `/dram` node,
-`power_sply` and the PMIC, SD and USB nodes), which a tester sent.
+The A133 board, so far the TrimUI Brick only (issue #48). These patches start it from
+the microSD card, reach it over USB, and drive its panel, controls and vibration motor.
+The values in them come from the vendor's device tree of a running Brick (its `/dram`
+node, `power_sply` and the PMIC, SD, USB and LCD nodes), which a tester sent, unless a
+patch says otherwise. Much of the A133 support is the TrimUI Smart Pro port's
+(github.com/leow149/trimui-a133-mainline-port), the same SoC; the Brick's controls and
+panel init sequence come from github.com/jkingston/trimui-brick-kernel.
 
 ## U-Boot
 
@@ -16,38 +19,23 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   (github.com/leow149/trimui-a133-mainline-port) has the same change.
 - `uboot/0003-sunxi-add-the-TrimUI-Brick.patch` adds `trimui_brick_defconfig`, with the
   RAM settings, the CPU at 816 MHz and the RAM rail at 1.2V, and the Brick's device tree
-  (the same as the Linux one) to `dts/upstream`.
+  (the Linux one without the display and controls) to `dts/upstream`.
 - `uboot/0004-power-axp-set-only-a-DCDC-s-voltage-field-in-the-SPL.patch` makes the SPL
   change only a DCDC's voltage bits. It wrote the whole register, which cleared bit 7 of
   the Brick's DCDC2 (0xa8 under the vendor's system, 900 mV).
-- `uboot/0005-sunxi-A133-try-several-LPDDR3-settings-at-boot.patch`, for the bring-up:
-  with `SUNXI_DRAM_A133_LPDDR3_TRIES` the SPL tries six LPDDR3 settings from the vendor's
-  device tree in turn, until one trains and passes a memory test. The first test image
-  (`brick-test.1`, with boot0's settings only) showed no sign of life. Each try is
-  recorded in the RTC's general purpose register 7 (0x0700011c), which keeps its value
-  through a power-off: 0x5454TTSS, with TT the try and SS 01 started, 02 trained and 03
-  used. U-Boot's boot command and the boot script add 0x10 and 0x20 to SS, the boot
-  script 0x40 if `sysboot` returns (no kernel started), and the first init script
-  (`board/a133/bringup/S00bringup`) 0x80. That one needs `clk_ignore_unused` in
-  `extlinux.conf`: Linux otherwise turns off the RTC's bus clock before init, and the
-  write is lost. It also keeps rewriting `bringup-log.txt` on TETSU-BOOT for 3 minutes. Once one setting is
-  known to work, it goes into the defconfig and this comes out.
-- `uboot/0006-sunxi-record-the-boot-s-stages-in-an-RTC-register.patch`, for the bring-up:
-  with `SUNXI_BRINGUP_RTC_MARKS`, the SPL's jump to BL31 and U-Boot proper's board
-  hooks write their stage to the low byte of the same register, which brick-test.3 left
-  at 03 (RAM up) while the Brick hung: 04 SPL jumping to BL31, 07 U-Boot proper started,
-  08 `board_init`, 09 `misc_init_r`, 0a `board_late_init`, 0b after `initr_net`, 0c the
-  main loop.
+- The bring-up's diagnostics are gone since brick-test.11: the SPL tried six LPDDR3
+  settings and every stage up to userspace marked the RTC's general purpose register 7
+  (0x0700011c), which the vendor's system could read after a failed start. The first
+  setting, boot0's, worked, and is the defconfig's. The git history has them.
 
 ## Linux
 
 - `linux/0001-arm64-dts-allwinner-add-the-TrimUI-Brick.patch` adds the Brick's device
   tree: the microSD slot, the AXP717 with its rails as the vendor's boot0 sets them (its
   device tree's `power_sply` node: ALDO3, for one, is 3.3V there and 1.8V from the PMIC),
-  and the USB-C port as a USB device. It has no CPU operating points, as the CPU's regulator (a TCS4838) has no
-  driver, and the eMMC stays disabled: `/usr/sbin/cards` would take it for the H700's
-  second card slot.
-
+  and the USB-C port as a USB device. It has no CPU operating points, as the CPU's
+  regulator (a TCS4838) has no driver, and the eMMC stays disabled: `/usr/sbin/cards`
+  would take it for the H700's second card slot.
 - `linux/0002` to `0006` make the USB PHY work on the A133. They are the TrimUI Smart
   Pro port's (github.com/leow149/trimui-a133-mainline-port, its patches 0002, 0039, 0040,
   0041 and 0067), unchanged; they apply to 7.2.15 with offsets only. Mainline drives the
@@ -58,12 +46,24 @@ in them come from the vendor's device tree of a running Brick (its `/dram` node,
   PHYCTL 0x22 where the vendor's system has 0x20). 0006 gives the PHY the EHCI bus
   clocks, which its PMU registers need, and 0002 fixes the helper path turning off the
   wrong PHY's clock.
+- `linux/0007` to `0024` are the Smart Pro port's A133 display pipeline: the display
+  engine's mixer, the TCON top and TCON, the DSI host's long reads, the PWM controller
+  (backlight), the IOMMU the mixer goes through, SRAM C for the display engine and the
+  clocks (its patches 0007, 0014, 0015, 0018 to 0025, 0031, 0058 to 0060, 0070, 0072 and
+  0073). They apply to 7.2.15 with offsets only, but for 0024 (its 0073), rebased onto
+  7.2.15's `sun50i-a100.dtsi` with its nodes unchanged. Its 0026, the panel's rotation
+  for the Smart Pro's portrait panel, isn't needed and didn't apply.
+- `linux/0025-drm-panel-add-the-TrimUI-Brick-s-JD9168-panel.patch` drives the Brick's
+  1024x768 panel. The vendor's device tree names its driver otm1289a, as on the Smart
+  Pro, but it is a Jadard JD9168: the init sequence and power-up timing are those of
+  jkingston's kernel, which took them from the vendor's driver.
+- `linux/0026-arm64-dts-allwinner-brick-add-the-display-and-controls.patch` adds the
+  panel on DSI0 (PD0..PD9 switched to DSI), its PWM backlight on PD23 with PH18, the
+  buttons and volume keys as GPIO keys, with the H700 handhelds' codes, and the
+  vibration motor on PH3. The controls' pins are those jkingston's kernel found.
 
 ## TF-A
 
 - `arm-trusted-firmware/0001-fix-allwinner-restart-the-watchdog-count-on-system-reset.patch`
   restarts the watchdog's count on a reset, which otherwise fails if the watchdog was
   already running with a longer timeout. The Smart Pro port found and fixed the same.
-- `arm-trusted-firmware/0002-feat-allwinner-record-BL31-s-stages-in-an-RTC-register.patch`,
-  for the bring-up: BL31 writes 05 at the end of its early setup and 06 when its platform
-  setup is done, between U-Boot's stages (`uboot/0006`).

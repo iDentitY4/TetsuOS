@@ -1,11 +1,22 @@
 # Added to board/h700/linux.defconfig, which has modules off. Set new drivers to y here,
-# because nothing on the device loads modules. This is the bring-up's set: the microSD
-# slot, the PMIC and the USB-C port as a USB device. The A133's clocks and pins
-# (SUN50I_A100_CCU, PINCTRL_SUN50I_A100) are already on through ARCH_SUNXI.
+# because nothing on the device loads modules. The A133's clocks and pins
+# (SUN50I_A100_CCU, PINCTRL_SUN50I_A100), the display engine's mixer and TCON top, PWM
+# backlights and GPIO keys are already on through the H700's set.
 
-# On-screen boot messages need a display, which the Brick doesn't have yet; this keeps
-# the kernel's messages off any console, as on the H700
+# Keeps the kernel's messages off any console, as on the H700
 CONFIG_NULL_TTY=y
+
+# The panel: the DSI host and its D-PHY, the display engine's IOMMU, the A100's PWM for
+# the backlight, and the panel's driver (patches/linux/0007 to 0025)
+CONFIG_DRM_SUN6I_DSI=y
+CONFIG_PHY_SUN6I_MIPI_DPHY=y
+CONFIG_SUN50I_IOMMU=y
+CONFIG_PWM_SUN50I_A100=y
+CONFIG_DRM_PANEL_TRIMUI_BRICK_JD9168=y
+
+# The vibration motor, switched by a GPIO
+CONFIG_INPUT_MISC=y
+CONFIG_INPUT_GPIO_VIBRA=y
 
 # Power: the AXP717 PMIC (the vendor calls it the AXP2202) on the PRCM's I2C
 CONFIG_I2C=y
