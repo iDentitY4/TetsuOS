@@ -1,0 +1,55 @@
+Subject: [PATCH] mfd: axp20x: power off the AXP717 with its own register
+
+axp20x_power_off() writes AXP20X_OFF to AXP20X_OFF_CTRL (0x32), which
+the AXP717 doesn't have: it powers off with bit 0 of register 0x27, as
+TF-A does it. Linux then falls through to PSCI SYSTEM_OFF, which works
+where TF-A knows the PMIC. On the TrimUI Brick (A133) it doesn't: the
+system halts with the screen off, but stays powered until the power
+button is held for 10 seconds.
+---
+diff --git a/drivers/mfd/axp20x.c b/drivers/mfd/axp20x.c
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -29,6 +29,7 @@
+ #include <linux/regulator/consumer.h>
+ 
+ #define AXP20X_OFF	BIT(7)
++#define AXP717_POWER_OFF	BIT(0)
+ 
+ #define AXP806_REG_ADDR_EXT_ADDR_MASTER_MODE	0
+ #define AXP806_REG_ADDR_EXT_ADDR_SLAVE_MODE	BIT(4)
+@@ -222,6 +223,7 @@
+ 	regmap_reg_range(AXP717_PMU_FAULT, AXP717_MODULE_EN_CONTROL_1),
+ 	regmap_reg_range(AXP717_MIN_SYS_V_CONTROL, AXP717_BOOST_CONTROL),
+ 	regmap_reg_range(AXP717_VSYS_V_POWEROFF, AXP717_VSYS_V_POWEROFF),
++	regmap_reg_range(AXP717_POWER_OFF_CTRL, AXP717_POWER_OFF_CTRL),
+ 	regmap_reg_range(AXP717_IRQ0_EN, AXP717_IRQ4_EN),
+ 	regmap_reg_range(AXP717_IRQ0_STATE, AXP717_IRQ4_STATE),
+ 	regmap_reg_range(AXP717_TS_PIN_CFG, AXP717_TS_PIN_CFG),
+@@ -1248,6 +1250,15 @@
+ 	case AXP313A_ID:
+ 		shutdown_reg = AXP313A_SHUTDOWN_CTRL;
+ 		break;
++	case AXP717_ID:
++		/*
++		 * The AXP717 has no AXP20X_OFF_CTRL: it powers off with bit 0
++		 * of its own register, which TF-A sets too.
++		 */
++		regmap_update_bits(axp20x->regmap, AXP717_POWER_OFF_CTRL,
++				   AXP717_POWER_OFF, AXP717_POWER_OFF);
++		mdelay(500);
++		return NOTIFY_DONE;
+ 	default:
+ 		shutdown_reg = AXP20X_OFF_CTRL;
+ 		break;
+diff --git a/include/linux/mfd/axp20x.h b/include/linux/mfd/axp20x.h
+--- a/include/linux/mfd/axp20x.h
++++ b/include/linux/mfd/axp20x.h
+@@ -127,6 +127,7 @@
+ #define AXP717_MODULE_EN_CONTROL_2	0x19
+ #define AXP717_BOOST_CONTROL		0x1e
+ #define AXP717_VSYS_V_POWEROFF		0x24
++#define AXP717_POWER_OFF_CTRL		0x27
+ #define AXP717_IRQ0_EN			0x40
+ #define AXP717_IRQ1_EN			0x41
+ #define AXP717_IRQ2_EN			0x42
