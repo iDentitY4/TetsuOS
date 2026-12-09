@@ -36,6 +36,9 @@ pub struct Profile {
     /// Whether a 50 Hz game may stretch the panel's mode to its rate: only on the NV3052C
     /// panel of the RG35XX family, where 50 HZ GAMES AT 50 HZ was checked.
     pub fifty_hz: bool,
+    /// The sound card's volume control, for `amixer cget` and `cset`, and its highest level.
+    pub volume_control: &'static str,
+    pub volume_max: u32,
 }
 
 // The H700 devices share the AXP717 power chip and the backlight, so they differ here
@@ -49,6 +52,10 @@ const SP_V2_HZ: f64 = 24_000_000.0 / (720.0 * 560.0);
 const AXP717_BATTERY: &str = "/sys/class/power_supply/axp20x-battery";
 const AXP717_USB: &str = "/sys/class/power_supply/axp20x-usb";
 const BACKLIGHT: &str = "/sys/class/backlight/backlight";
+/// The H616 codec's line out, which drives the speaker and headphones: 32 levels, of
+/// which 0 and 1 mute.
+const LINE_OUT_VOLUME: &str = "name=Line Out Playback Volume";
+const LINE_OUT_MAX: u32 = 31;
 
 pub const RG35XX_SP: Profile = Profile {
     compatible: "anbernic,rg35xx-sp",
@@ -63,6 +70,8 @@ pub const RG35XX_SP: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: SP_V2_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 pub(crate) const RG35XX_PLUS: Profile = Profile {
@@ -78,6 +87,8 @@ pub(crate) const RG35XX_PLUS: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 pub(crate) const RG35XX_H: Profile = Profile {
@@ -93,6 +104,8 @@ pub(crate) const RG35XX_H: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 pub(crate) const RG35XX_2024: Profile = Profile {
@@ -108,6 +121,8 @@ pub(crate) const RG35XX_2024: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 // Devices from ROCKNIX's device trees (kernel patch 0021), on the same power chip.
@@ -124,6 +139,8 @@ const RG35XX_PRO: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 const RG40XX_H: Profile = Profile {
@@ -139,6 +156,8 @@ const RG40XX_H: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 const RG40XX_V: Profile = Profile {
@@ -154,6 +173,8 @@ const RG40XX_V: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 const RG34XX: Profile = Profile {
@@ -169,6 +190,8 @@ const RG34XX: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 const RG34XX_SP: Profile = Profile {
@@ -184,6 +207,8 @@ const RG34XX_SP: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 const RG_CUBEXX: Profile = Profile {
@@ -199,6 +224,8 @@ const RG_CUBEXX: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
 };
 
 /// The Brick (A133P, `board/a133`), on the same power chip: 1024x768 at 51 MHz over
@@ -217,6 +244,10 @@ const TRIMUI_BRICK: Profile = Profile {
     panel_hz: 51_000_000.0 / (1080.0 * 784.0),
     second_panel_hz: 51_000_000.0 / (1080.0 * 784.0),
     fifty_hz: false,
+    // Its codec's DAC: 64 levels of about 1.2 dB. The headphone output it shares with
+    // the speaker has only 8 levels of 6 dB, so S20audio keeps that at 0 dB.
+    volume_control: "name=DAC Playback Volume",
+    volume_max: 63,
 };
 
 const PROFILES: &[Profile] = &[

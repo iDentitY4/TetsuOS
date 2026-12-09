@@ -1,0 +1,75 @@
+Subject: [PATCH] arm64: dts: allwinner: brick: add the sound and the battery
+
+The TrimUI Brick's speaker and headphones share the codec's headphone
+output, with the speaker's amplifier switched by PH6, as in the vendor's
+device tree and on the TrimUI Smart Pro. The battery is 3000 mAh,
+charged at 1 A to 4.2V, also from the vendor's device tree; the USB
+input limit is the H700 handhelds' 1.5 A.
+---
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
+@@ -4,8 +4,9 @@
+  * CPU, LPDDR3, a microSD slot, eMMC, a 1024x768 MIPI DSI panel and an
+  * XRadio XR829 for Wi-Fi and Bluetooth.
+  *
+- * The SD card, the PMIC, the USB-C port as a USB device, the panel and
+- * its backlight, the controls and the vibration motor. The values come
++ * The SD card, the PMIC with the battery, the USB-C port as a USB
++ * device, the panel and its backlight, the sound, the controls and the
++ * vibration motor. The values come
+  * from the vendor's device tree of a running unit, except the controls'
+  * pins and the panel's init sequence (see the gpio-keys node and the
+  * panel driver).
+@@ -53,6 +54,14 @@
+ 		};
+ 	};
+ 
++	/* 3000 mAh, charged at 1 A to 4.2V, as in the vendor's device tree */
++	battery: battery {
++		compatible = "simple-battery";
++		charge-full-design-microamp-hours = <3000000>;
++		constant-charge-current-max-microamp = <1000000>;
++		voltage-max-design-microvolt = <4200000>;
++	};
++
+ 	/* PWM0 on PD23 at 50 kHz, switched by PH18, as in the vendor's device tree */
+ 	backlight: backlight {
+ 		compatible = "pwm-backlight";
+@@ -248,6 +257,17 @@
+ 			#io-channel-cells = <1>;
+ 		};
+ 
++		battery_power: battery-power {
++			compatible = "x-powers,axp717-battery-power-supply";
++			monitored-battery = <&battery>;
++		};
++
++		/* As on the H700 handhelds; the vendor's allows 2.5 A from a charger */
++		usb_power: usb-power {
++			compatible = "x-powers,axp717-usb-power-supply";
++			input-current-limit-microamp = <1500000>;
++		};
++
+ 		/*
+ 		 * The RAM and I/O rails, then the others as the vendor's
+ 		 * boot0 sets them (its device tree's power_sply node). The
+@@ -354,6 +374,18 @@
+ 	status = "okay";
+ };
+ 
++/*
++ * The speaker and the headphones share the codec's headphone output: the
++ * speaker's amplifier is switched by PH6, and the codec's jack detection
++ * mutes it while headphones are in.
++ */
++&codec {
++	allwinner,audio-routing = "Speaker", "HP",
++				  "Headphone", "HP";
++	allwinner,pa-gpios = <&pio 7 6 GPIO_ACTIVE_HIGH>;
++	status = "okay";
++};
++
+ &de {
+ 	status = "okay";
+ };

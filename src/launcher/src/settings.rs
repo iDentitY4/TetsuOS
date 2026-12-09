@@ -18,11 +18,8 @@ use std::sync::Mutex;
 
 const SETTINGS_PATH: &str = crate::device::paths::SETTINGS;
 const BACKUP_PATH: &str = crate::device::paths::SETTINGS_BACKUP;
-const VOLUME_CONTROL: &str = "name=Line Out Playback Volume";
-/// The control's raw range. 0 and 1 both mute.
-const VOLUME_MAX: u32 = 31;
-/// In percent. The hardware's 32 levels can't all be shown as round numbers, so the volume
-/// only stops at the level nearest each step.
+/// In percent. The hardware's levels (`device::profile`'s `volume_max`) can't all be shown
+/// as round numbers, so the volume only stops at the level nearest each step.
 pub const VOLUME_STEP: i32 = 5;
 /// Brightness changes in tenths of the range, and never goes below one tenth, so the
 /// screen can't be turned fully dark from a menu that needs the screen to undo it.
@@ -1011,26 +1008,29 @@ fn step(value: u32, steps: i32, size: u32, min: u32, max: u32) -> u32 {
 }
 
 fn volume() -> Option<u32> {
-    let output = Command::new("amixer").args(["cget", VOLUME_CONTROL]).output().ok()?;
+    let control = crate::device::profile::get().volume_control;
+    let output = Command::new("amixer").args(["cget", control]).output().ok()?;
     parse_amixer(&String::from_utf8_lossy(&output.stdout))
 }
 
 fn set_volume(raw: u32) {
-    let value = raw.min(VOLUME_MAX).to_string();
-    if let Err(error) = Command::new("amixer").args(["-q", "cset", VOLUME_CONTROL, &value]).status() {
+    let device = crate::device::profile::get();
+    let value = raw.min(device.volume_max).to_string();
+    if let Err(error) = Command::new("amixer").args(["-q", "cset", device.volume_control, &value]).status() {
         eprintln!("warning: could not set the volume: {error}");
     }
 }
 
 /// The step of `VOLUME_STEP` percent nearest a hardware level.
-fn level_percent(raw: u32) -> u32 {
+fn level_percent(raw: u32, max: u32) -> u32 {
     let step = VOLUME_STEP as u32;
-    (raw.min(VOLUME_MAX) * 100 + VOLUME_MAX * step / 2) / (VOLUME_MAX * step) * step
+    (raw.min(max) * 100 + max * step / 2) / (max * step) * step
 }
 
-/// The hardware level nearest a percentage. Levels 0 and 1 are muted, so only 0% is silent.
-fn percent_level(percent: u32) -> u32 {
-    (percent.min(100) * VOLUME_MAX + 50) / 100
+/// The hardware level nearest a percentage. On the H700's codec levels 0 and 1 are muted,
+/// so only 0% is silent.
+fn percent_level(percent: u32, max: u32) -> u32 {
+    (percent.min(100) * max + 50) / 100
 }
 
 /// The volume as a percentage, on one of its steps.
@@ -1040,7 +1040,7 @@ pub fn volume_percent() -> Option<u32> {
     if crate::device::audio_out::headphones() {
         return Some(headphone_percent(crate::device::audio_out::headphone_volume()?));
     }
-    Some(level_percent(volume()?))
+    Some(level_percent(volume()?, crate::device::profile::get().volume_max))
 }
 
 /// Moves the volume by `change` percent, and returns the new percentage, if it could be read.
@@ -1049,7 +1049,7 @@ pub fn change_volume(change: i32) -> Option<u32> {
     if crate::device::audio_out::headphones() {
         crate::device::audio_out::set_headphone_volume(headphone_level(percent));
     } else {
-        set_volume(percent_level(percent));
+        set_volume(percent_level(percent, crate::device::profile::get().volume_max));
     }
     Some(percent)
 }
@@ -1110,7 +1110,8 @@ pub fn restore_levels() {
     let settings = get();
     if let Some(volume) = settings.volume {
         // Older versions could leave it between steps.
-        set_volume(percent_level(level_percent(volume)));
+        let max = crate::device::profile::get().volume_max;
+        set_volume(percent_level(level_percent(volume, max), max));
     }
     if let Some(brightness) = settings.brightness {
         set_brightness(brightness);
@@ -1456,21 +1457,24 @@ mod tests {
 
     #[test]
     fn each_volume_step_has_its_own_level_and_reads_back_the_same() {
-        let levels: Vec<u32> = (0..=100).step_by(5).map(percent_level).collect();
+        let levels: Vec<u32> = (0..=100).step_by(5).map(|percent| percent_level(percent, 31)).collect();
         assert_eq!((levels[0], levels[1], levels[20]), (0, 2, 31), "only 0% is muted");
         assert!(levels.windows(2).all(|pair| pair[0] < pair[1]));
-        for percent in (0..=100).step_by(5) {
-            assert_eq!(level_percent(percent_level(percent)), percent);
+        // The H700's line out and the Brick's DAC
+        for max in [31, 63] {
+            for percent in (0..=100).step_by(5) {
+                assert_eq!(level_percent(percent_level(percent, max), max), percent);
+            }
         }
     }
 
     #[test]
     fn a_level_between_steps_snaps_to_the_nearest() {
-        assert_eq!(level_percent(23), 75);
-        assert_eq!(level_percent(19), 60);
-        assert_eq!(level_percent(1), 5, "muted, so restoring it moves it up to 5%");
-        assert_eq!(percent_level(level_percent(1)), 2);
-        assert_eq!(level_percent(99), 100);
+        assert_eq!(level_percent(23, 31), 75);
+        assert_eq!(level_percent(19, 31), 60);
+        assert_eq!(level_percent(1, 31), 5, "muted, so restoring it moves it up to 5%");
+        assert_eq!(percent_level(level_percent(1, 31), 31), 2);
+        assert_eq!(level_percent(99, 31), 100);
     }
 
     #[test]

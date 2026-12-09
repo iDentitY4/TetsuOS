@@ -113,7 +113,10 @@ shows as a 1 Hz green blink.
 A second board, `board/a133`, supports the TrimUI Brick (issue #48). No Brick is here: a
 tester with one runs the builds, without a serial adapter. Since brick-test.10 the Brick
 starts from the card and can be reached with SSH over the USB-C cable at `10.35.35.1`.
-brick-test.11 adds the panel, the controls and the vibration motor, not yet run.
+brick-test.11 showed the launcher on the panel, with the buttons working and Doom and
+Cave Story playing; its power-off left the Brick halted but on, which brick-test.12 fixes.
+brick-test.12 also adds the sound (the Smart Pro port's A133 codec, with the speaker's
+amplifier on PH6; the launcher sets the volume with the DAC's control) and the battery.
 
 | Part | Details |
 | --- | --- |
@@ -162,6 +165,6 @@ What it takes, from what mainline lacks:
   card. The Brick tries the microSD card first, so a test card leaves the vendor's system
   alone.
 
-Still to come: CPU scaling (the TCS4838), sound, Wi-Fi and Bluetooth, the battery and
-sleep. `board/a133/patches/README.md` describes each patch.
+Still to come: CPU scaling (the TCS4838), Wi-Fi and Bluetooth, sleep, and the launcher
+drawn at twice its size on the 1024x768 panel. `board/a133/patches/README.md` describes each patch.
 

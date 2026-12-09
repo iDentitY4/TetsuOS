@@ -1,7 +1,8 @@
 # A133 patches
 
 The A133 board, so far the TrimUI Brick only (issue #48). These patches start it from
-the microSD card, reach it over USB, and drive its panel, controls and vibration motor.
+the microSD card, reach it over USB, and drive its panel, controls, vibration motor,
+sound and battery.
 The values in them come from the vendor's device tree of a running Brick (its `/dram`
 node, `power_sply` and the PMIC, SD, USB and LCD nodes), which a tester sent, unless a
 patch says otherwise. Much of the A133 support is the TrimUI Smart Pro port's
@@ -61,6 +62,19 @@ panel init sequence come from github.com/jkingston/trimui-brick-kernel.
   panel on DSI0 (PD0..PD9 switched to DSI), its PWM backlight on PD23 with PH18, the
   buttons and volume keys as GPIO keys, with the H700 handhelds' codes, and the
   vibration motor on PH3. The controls' pins are those jkingston's kernel found.
+- `linux/0027-mfd-axp20x-power-off-the-AXP717-with-its-own-register.patch`: the kernel's
+  power-off wrote the older AXPs' register 0x32, which the AXP717 doesn't have, and left
+  it to TF-A, which turns the H700 off but not the Brick (brick-test.11: the screen went
+  off, but only a 10 s press turned it off). It now sets bit 0 of 0x27, as TF-A does.
+- `linux/0028` to `0032` are the Smart Pro port's A133 audio codec: its clocks, binding,
+  driver with the headphone amplifier, headphone jack detection and node (its patches
+  0016 and 0032 to 0034, and 0065). 0031 and 0032 are rebased onto 7.2.15 (the codec's
+  probe returns on its own line there, and the dtsi has no LRADC node), their code and
+  node unchanged.
+- `linux/0033-arm64-dts-allwinner-brick-add-the-sound-and-the-battery.patch`: the speaker
+  and headphones share the codec's headphone output, with the speaker's amplifier on PH6
+  (the vendor's `gpio-spk`), as on the Smart Pro. The battery is the vendor device
+  tree's: 3000 mAh, charged at 1 A to 4.2V. The USB input limit is the H700's 1.5 A.
 
 ## TF-A
 
