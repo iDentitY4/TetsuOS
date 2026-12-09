@@ -165,6 +165,11 @@ What it takes, from what mainline lacks:
   card. The Brick tries the microSD card first, so a test card leaves the vendor's system
   alone.
 
-Still to come: CPU scaling (the TCS4838), Wi-Fi and Bluetooth, sleep, and the launcher
-drawn at twice its size on the 1024x768 panel. `board/a133/patches/README.md` describes each patch.
+The launcher lays its menus out at 640x480, as on the H700 handhelds, and on the Brick's
+1024x768 panel scales them by 1.6 the way games are scaled (`src/launcher/src/ui/resize.rs`,
+the profile's `menu_size`); games draw at 1024x768. A 512x384 layout doubled, tried first,
+would have needed most screens laid out again. `LAUNCHER_PREVIEW_SCREEN=1024x768` shows a
+preview as the Brick does.
+
+Still to come: CPU scaling (the TCS4838), Wi-Fi and Bluetooth, and sleep. `board/a133/patches/README.md` describes each patch.
 

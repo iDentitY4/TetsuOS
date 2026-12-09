@@ -77,13 +77,15 @@ fn draw_fast_forward(framebuffer: &mut Framebuffer, on: bool) -> io::Result<()> 
     if on {
         framebuffer.blit_canvas(&canvas, x, WARNING_POSITION.1)
     } else {
-        restore_area(framebuffer, (x, WARNING_POSITION.1, canvas.width, canvas.height))
+        let area = framebuffer.physical_area((x, WARNING_POSITION.1, canvas.width, canvas.height));
+        restore_area(framebuffer, area)
     }
 }
 
-/// Draws the game's picture and border again over an area something else covered.
+/// Draws the game's picture and border again over an area something else covered, in the
+/// screen's own pixels.
 fn restore_area(framebuffer: &mut Framebuffer, area: crate::ui::fb::Area) -> io::Result<()> {
-    let size = framebuffer.size();
+    let size = framebuffer.physical_size();
     let pixels = with_host(|host| picture_in_area(&host.frame, host.frame_size, &host.border, size, area));
     framebuffer.blit(&pixels, area.2, area.3, area.0, area.1)
 }
@@ -386,7 +388,8 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
     }
     crate::device::audio_out::watch();
     let directory = save.parent().unwrap_or(Path::new("."));
-    set_host(directory, framebuffer.size(), setup, console, layout_for(save, console))?;
+    // The picture at the screen's own size, also where the menus are drawn larger
+    set_host(directory, framebuffer.physical_size(), setup, console, layout_for(save, console))?;
     with_host(|host| {
         host.choices = core_options::choices_for(save, console);
         host.rumble = Rumble::new(settings::get().vibration);

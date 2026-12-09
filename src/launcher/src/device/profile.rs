@@ -39,6 +39,9 @@ pub struct Profile {
     /// The sound card's volume control, for `amixer cget` and `cset`, and its highest level.
     pub volume_control: &'static str,
     pub volume_max: u32,
+    /// The size the menus are laid out at on a screen too large for them to read well
+    /// there, and scaled up from (`ui::resize`): none draws them at the screen's size.
+    pub menu_size: Option<(usize, usize)>,
 }
 
 // The H700 devices share the AXP717 power chip and the backlight, so they differ here
@@ -72,6 +75,7 @@ pub const RG35XX_SP: Profile = Profile {
     fifty_hz: true,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 pub(crate) const RG35XX_PLUS: Profile = Profile {
@@ -89,6 +93,7 @@ pub(crate) const RG35XX_PLUS: Profile = Profile {
     fifty_hz: true,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 pub(crate) const RG35XX_H: Profile = Profile {
@@ -106,6 +111,7 @@ pub(crate) const RG35XX_H: Profile = Profile {
     fifty_hz: true,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 pub(crate) const RG35XX_2024: Profile = Profile {
@@ -123,6 +129,7 @@ pub(crate) const RG35XX_2024: Profile = Profile {
     fifty_hz: true,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 // Devices from ROCKNIX's device trees (kernel patch 0021), on the same power chip.
@@ -141,6 +148,7 @@ const RG35XX_PRO: Profile = Profile {
     fifty_hz: true,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG40XX_H: Profile = Profile {
@@ -158,6 +166,7 @@ const RG40XX_H: Profile = Profile {
     fifty_hz: false,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG40XX_V: Profile = Profile {
@@ -175,6 +184,7 @@ const RG40XX_V: Profile = Profile {
     fifty_hz: false,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG34XX: Profile = Profile {
@@ -192,6 +202,7 @@ const RG34XX: Profile = Profile {
     fifty_hz: false,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG34XX_SP: Profile = Profile {
@@ -209,6 +220,7 @@ const RG34XX_SP: Profile = Profile {
     fifty_hz: false,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG_CUBEXX: Profile = Profile {
@@ -226,6 +238,7 @@ const RG_CUBEXX: Profile = Profile {
     fifty_hz: false,
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 /// The Brick (A133P, `board/a133`), on the same power chip: 1024x768 at 51 MHz over
@@ -248,6 +261,8 @@ const TRIMUI_BRICK: Profile = Profile {
     // the speaker has only 8 levels of 6 dB, so S20audio keeps that at 0 dB.
     volume_control: "name=DAC Playback Volume",
     volume_max: 63,
+    // 1024x768: the menus are laid out at 640x480 and scaled by 1.6
+    menu_size: Some((640, 480)),
 };
 
 const PROFILES: &[Profile] = &[

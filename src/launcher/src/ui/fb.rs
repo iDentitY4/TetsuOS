@@ -2,6 +2,7 @@
 
 use crate::ui::canvas::Canvas;
 use crate::ui::color::Rgb;
+use crate::ui::resize::{scaled_rect, Resize};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -102,16 +103,21 @@ fn covered_columns((x, top, w, h): Area, left: usize, y: usize, width: usize) ->
     (y >= top && y < top + h && start < end).then(|| (start - left, end - left))
 }
 
-fn xrgb_pixels(canvas: &Canvas) -> Vec<u32> {
-    canvas
-        .pixels
-        .iter()
-        .map(|color| u32::from(color.0) << 16 | u32::from(color.1) << 8 | u32::from(color.2))
-        .collect()
+fn xrgb(color: Rgb) -> u32 {
+    u32::from(color.0) << 16 | u32::from(color.1) << 8 | u32::from(color.2)
 }
 
+fn xrgb_pixels(canvas: &Canvas) -> Vec<u32> {
+    canvas.pixels.iter().map(|&color| xrgb(color)).collect()
+}
+
+/// The framebuffer of the screen, which the menus draw on at `size()`. On a screen larger
+/// than their layout, the device profile's `menu_size`, as on the Brick's 1024x768 panel,
+/// they are drawn at that size and scaled to the screen (`ui::resize`). Games draw their
+/// pictures at the screen's own size (`physical_size`), through `blit`.
 pub struct Framebuffer {
     file: File,
+    menus: Option<Resize>,
     var: VarScreenInfo,
     line_length: usize,
     sign: Option<Sign>,
@@ -137,16 +143,51 @@ impl Framebuffer {
                 var.bits_per_pixel
             )));
         }
+        // Only ever larger, on a screen bigger than the layout
+        let screen = (var.xres as usize, var.yres as usize);
+        let menus = crate::device::profile::get()
+            .menu_size
+            .filter(|&(width, height)| width > 0 && height > 0 && width < screen.0 && height < screen.1)
+            .map(|from| Resize { from, to: screen });
         Ok(Self {
             file,
+            menus,
             line_length: fix.line_length as usize,
             var,
             sign: None,
         })
     }
 
+    /// The size the menus draw at: the screen's, or the layout's on a larger screen.
     pub fn size(&self) -> (usize, usize) {
+        self.menus.map_or_else(|| self.physical_size(), |resize| resize.from)
+    }
+
+
+    /// The screen's own size, which games draw their pictures at.
+    pub fn physical_size(&self) -> (usize, usize) {
         (self.var.xres as usize, self.var.yres as usize)
+    }
+
+    /// The screen pixels an area of `size()` covers.
+    pub fn physical_area(&self, area: Area) -> Area {
+        self.menus.map_or(area, |resize| resize.area(area))
+    }
+
+    /// A canvas of the menus as XRGB8888 pixels at its size on the screen.
+    fn canvas_pixels(&self, canvas: &Canvas) -> (Vec<u32>, (usize, usize)) {
+        match self.menus {
+            Some(resize) => {
+                let size = resize.size((canvas.width, canvas.height));
+                (scaled_rect(canvas, size, (0, 0, size.0, size.1)), size)
+            }
+            None => (xrgb_pixels(canvas), (canvas.width, canvas.height)),
+        }
+    }
+
+    /// A point of `size()` on the screen.
+    fn physical_point(&self, point: (usize, usize)) -> (usize, usize) {
+        self.menus.map_or(point, |resize| resize.point(point))
     }
 
     /// The byte offset of the visible screen in the framebuffer.
@@ -165,10 +206,11 @@ impl Framebuffer {
     /// doesn't flicker over it. Whoever draws has to replace it when `sign_wait` runs out:
     /// the next `draw` leaves it out, and `take_due_sign` gives the area to fill in.
     pub fn show_sign(&mut self, canvas: &Canvas, top: usize, time: Duration) -> io::Result<()> {
-        let left = self.size().0.saturating_sub(canvas.width) / 2;
+        let (pixels, (width, height)) = self.canvas_pixels(canvas);
+        let left = self.physical_size().0.saturating_sub(width) / 2;
         self.sign = Some(Sign {
-            pixels: xrgb_pixels(canvas),
-            area: (left, top, canvas.width, canvas.height),
+            pixels,
+            area: (left, self.physical_point((0, top)).1, width, height),
             until: Instant::now() + time,
         });
         self.write_sign()
@@ -179,7 +221,8 @@ impl Framebuffer {
         self.sign.as_ref().map_or(Duration::MAX, |sign| sign.until.saturating_duration_since(Instant::now()))
     }
 
-    /// Ends a sign whose time is up, and returns the area it covered.
+    /// Ends a sign whose time is up, and returns the area it covered, in the screen's own
+    /// pixels.
     pub fn take_due_sign(&mut self) -> Option<Area> {
         if !self.sign_wait().is_zero() {
             return None;
@@ -196,23 +239,26 @@ impl Framebuffer {
         result
     }
 
-    /// Writes a canvas with its top left corner at `left`, `top`.
+    /// Writes a canvas with its top left corner at `left`, `top`, both in `size()`.
     pub fn blit_canvas(&mut self, canvas: &Canvas, left: usize, top: usize) -> io::Result<()> {
-        self.blit(&xrgb_pixels(canvas), canvas.width, canvas.height, left, top)
+        let (pixels, (width, height)) = self.canvas_pixels(canvas);
+        let (left, top) = self.physical_point((left, top));
+        self.blit(&pixels, width, height, left, top)
     }
 
-    /// Writes XRGB8888 pixels to the middle of the screen, leaving the rest alone.
+    /// Writes XRGB8888 pixels to the middle of the screen, leaving the rest alone, in the
+    /// screen's own pixels.
     pub fn blit_centred(&mut self, pixels: &[u32], width: usize, height: usize) -> io::Result<()> {
-        let (screen_w, screen_h) = self.size();
+        let (screen_w, screen_h) = self.physical_size();
         let left = screen_w.saturating_sub(width) / 2;
         let top = screen_h.saturating_sub(height) / 2;
         self.blit(pixels, width, height, left, top)
     }
 
     /// Writes XRGB8888 pixels with their top left corner at `left`, `top`, clipped to the
-    /// screen, leaving the rest and any sign alone.
+    /// screen, leaving the rest and any sign alone, all in the screen's own pixels.
     pub fn blit(&mut self, pixels: &[u32], width: usize, height: usize, left: usize, top: usize) -> io::Result<()> {
-        let (screen_w, screen_h) = self.size();
+        let (screen_w, screen_h) = self.physical_size();
         if left >= screen_w || top >= screen_h || width == 0 {
             return Ok(());
         }
@@ -271,16 +317,41 @@ impl Framebuffer {
         self.write_at(&buffer, self.screen_offset())
     }
 
-    /// A full-screen canvas in the framebuffer's format, with the sign on top.
+    /// A full-screen canvas in the framebuffer's format, scaled to the screen on one larger
+    /// than the menus' layout, with the sign on top.
     fn screen_bytes(&self, canvas: &Canvas) -> Vec<u8> {
         let bytes_per_pixel = self.var.bits_per_pixel as usize / 8;
-        let mut buffer = vec![0u8; self.line_length * canvas.height];
-        for (y, row) in canvas.pixels.chunks_exact(canvas.width).enumerate() {
-            for (x, color) in row.iter().enumerate() {
-                let value = pack(*color, self.var.red, self.var.green, self.var.blue);
-                let start = y * self.line_length + x * bytes_per_pixel;
-                buffer[start..start + bytes_per_pixel]
-                    .copy_from_slice(&value.to_le_bytes()[..bytes_per_pixel]);
+        let mut buffer;
+        if let Some(resize) = self.menus {
+            let (width, height) = resize.to;
+            let pixels = scaled_rect(canvas, resize.to, (0, 0, width, height));
+            buffer = vec![0u8; self.line_length * height];
+            let same_layout = cfg!(target_endian = "little")
+                && bytes_per_pixel == 4
+                && (self.var.red.offset, self.var.green.offset, self.var.blue.offset) == (16, 8, 0);
+            for (y, row) in pixels.chunks_exact(width).enumerate() {
+                let start = y * self.line_length;
+                if same_layout {
+                    for (bytes, pixel) in buffer[start..start + width * 4].as_chunks_mut::<4>().0.iter_mut().zip(row) {
+                        bytes.copy_from_slice(&pixel.to_le_bytes());
+                    }
+                    continue;
+                }
+                for (x, pixel) in row.iter().enumerate() {
+                    let color = Rgb((pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8);
+                    let value = pack(color, self.var.red, self.var.green, self.var.blue);
+                    let start = y * self.line_length + x * bytes_per_pixel;
+                    buffer[start..start + bytes_per_pixel].copy_from_slice(&value.to_le_bytes()[..bytes_per_pixel]);
+                }
+            }
+        } else {
+            buffer = vec![0u8; self.line_length * canvas.height];
+            for (y, row) in canvas.pixels.chunks_exact(canvas.width).enumerate() {
+                for (x, color) in row.iter().enumerate() {
+                    let value = pack(*color, self.var.red, self.var.green, self.var.blue);
+                    let start = y * self.line_length + x * bytes_per_pixel;
+                    buffer[start..start + bytes_per_pixel].copy_from_slice(&value.to_le_bytes()[..bytes_per_pixel]);
+                }
             }
         }
         if let Some(Sign { pixels, area: (left, top, width, _), .. }) = &self.sign {
@@ -319,8 +390,16 @@ impl Framebuffer {
     }
 
     /// Draws only part of a full-screen canvas, for small changes like a scrolling name,
-    /// which are all below where signs show.
+    /// which are all below where signs show. The area is in `size()`.
     pub fn draw_area(&mut self, canvas: &Canvas, (x, y, w, h): (usize, usize, usize, usize)) -> io::Result<()> {
+        if let Some(resize) = self.menus {
+            let area = resize.area((x, y, w, h));
+            let pixels = scaled_rect(canvas, resize.to, area);
+            for (row, line) in pixels.chunks_exact(area.2.max(1)).enumerate() {
+                self.write_row(line, area.0, area.1 + row)?;
+            }
+            return Ok(());
+        }
         let bytes_per_pixel = self.var.bits_per_pixel as usize / 8;
         let w = w.min(canvas.width.saturating_sub(x));
         let mut buffer = vec![0u8; w * bytes_per_pixel];
