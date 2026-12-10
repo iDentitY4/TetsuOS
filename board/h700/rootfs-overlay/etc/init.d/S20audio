@@ -12,6 +12,10 @@ case "$1" in
 start)
 	if [ "$model" = trimui,brick ]; then
 		amixer -q cset name='Headphone Playback Volume' 7
+		# brick-test.12 started with the jack reported as plugged in and the
+		# speaker off. Until it's known whether the detector is wrong, the
+		# speaker starts on; plugging headphones in still switches it.
+		amixer -q cset name='Speaker Switch' on
 		exit 0
 	fi
 	amixer -q sset 'DAC' 100% on
