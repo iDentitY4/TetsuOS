@@ -12,5 +12,6 @@ pub(crate) mod keyboard;
 pub(crate) mod panel_rate;
 pub(crate) mod png;
 pub(crate) mod repeat;
+pub(crate) mod resize;
 pub(crate) mod screens;
 pub(crate) mod signs;

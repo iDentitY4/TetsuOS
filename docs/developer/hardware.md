@@ -107,3 +107,74 @@ shows as a 1 Hz green blink.
   they all become built in.
 - **The linux-sunxi wiki returns 403 to automated fetches.** Use U-Boot's
   `doc/board/allwinner/sunxi.rst`, the ROCKNIX tree and the source instead.
+
+## TrimUI Brick
+
+A second board, `board/a133`, supports the TrimUI Brick (issue #48). No Brick is here: a
+tester with one runs the builds, without a serial adapter. Since brick-test.10 the Brick
+starts from the card and can be reached with SSH over the USB-C cable at `10.35.35.1`.
+brick-test.11 showed the launcher on the panel, with the buttons working and Doom and
+Cave Story playing; its power-off left the Brick halted but on, which brick-test.12 fixes.
+brick-test.12 also adds the sound (the Smart Pro port's A133 codec, with the speaker's
+amplifier on PH6; the launcher sets the volume with the DAC's control) and the battery.
+On brick-test.12 the speaker was muted: the Brick's jack switch works the other way round
+from the Smart Pro's, so the codec's plug-in and removal events are swapped (linux 0034,
+0035). brick-test.13 showed the larger menus and sound from the speaker, and Cave Story's
+sound stuttering, with the CPU fixed at 816 MHz. brick-test.14 adds CPU scaling up to
+1200 MHz (linux 0036).
+
+| Part | Details |
+| --- | --- |
+| SoC | Allwinner A133P: 4× Cortex-A53, a PowerVR GPU (`pvrsrvkm` in the vendor's system; not needed, as the launcher draws in software) |
+| RAM | LPDDR3 at 672 MHz on the tester's unit; the vendor's device tree has settings for DDR3, DDR4 and LPDDR4 too, so units differ |
+| Display | 1024x768 MIPI DSI, 4 lanes, a Jadard JD9168 (the vendor's device tree calls its driver otm1289a), 60.2 Hz |
+| PMIC | AXP717 (the vendor calls it the AXP2202) on the PRCM's I2C at 0x34: register 0x03 reads 0xff, as TF-A expects of one. The CPU's own regulator is a TCS4838 at 0x41 |
+| Wi-Fi / Bluetooth | XRadio XR829 (SDIO `0a9e:2282`), with no mainline driver |
+| Storage | microSD (`mmc0`, card detect PF6) and eMMC (`mmc2`, the vendor's system) |
+| Buttons | GPIOs, active low, which the vendor's system reads through `trimui_inputd` and gives a uinput device ("TRIMUI Player1"); volume keys on PD20 and PD21; the vibration motor on PH3 |
+
+What it takes, from what mainline lacks:
+
+- **The RAM.** U-Boot's A133 driver had no LPDDR3 timings; `patches/uboot/0001` adds the
+  H616's, which the Brick's boot0 matches. Its boot0's settings (the vendor device tree's
+  `/dram` node) work. A Brick with other RAM than LPDDR3 won't start.
+- **U-Boot without a watched console.** U-Boot proper panics without a serial console,
+  which resets the board, so the device tree has the debug UART (PB9 and PB10) and U-Boot
+  doesn't require one. With a console, autoboot reads a byte from the UART's
+  unconnected RX pin and stops at its prompt, which `BOOTDELAY=-2` prevents.
+- **The USB PHY.** Mainline drives the A100's USB PHY as the D1's, which leaves out PHY1's
+  power, the analog tuning and a reset pulse the A133 needs: the gadget was bound but the
+  PC never saw it. The TrimUI Smart Pro port's PHY patches add them.
+- **The PMIC's rails.** Six AXP717 rails that the vendor's boot0 turns on were off, and
+  ALDO3 was at 1.8V instead of 3.3V. The device tree sets them as boot0 does.
+- **The display.** The Smart Pro port's A133 display pipeline (display engine, TCON,
+  DSI, PWM, IOMMU), the DSI lanes on PD0..PD9 switched to DSI, and a panel driver with
+  the JD9168's init sequence from github.com/jkingston/trimui-brick-kernel.
+- **How it was found.** Without a serial adapter, test images marked each stage of the
+  start in the RTC's general purpose register 7 (0x0700011c), which keeps its value
+  through a power-off and which the tester read under the vendor's system, then wrote a
+  log to TETSU-BOOT. That took ten images; the git history of `board/a133` has them.
+- **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
+  DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
+- **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at
+  816 MHz rather than 1008 MHz. Under the vendor's system its registers read 0xeb and
+  0x17, in the Silergy SYR82x layout (712.5 mV plus 12.5 mV steps) 1250 mV, in use, and
+  1000 mV, and its ID reads 0x88, a SYR82x's, so Linux drives it with the fan53555
+  driver. The vendor's OPP table has eleven speed bins; linux 0036 takes the speeds all
+  of them have, 408 to 1200 MHz, at the highest voltage any bin gets.
+- **DCDC2.** The SPL always programs it. What it powers on the Brick isn't known, but
+  under the vendor's system its register reads 0xa8: 900 mV, with bit 7 set. The SPL sets
+  900 mV and keeps the other bits (`patches/uboot/0004`).
+- **The eMMC stays disabled.** `/usr/sbin/cards` takes the controller at 0x4022000 for the
+  H700's TF2, which on the A133 is the eMMC: it would be mounted and shared as a second
+  card. The Brick tries the microSD card first, so a test card leaves the vendor's system
+  alone.
+
+The launcher lays its menus out at 640x480, as on the H700 handhelds, and on the Brick's
+1024x768 panel scales them by 1.6 the way games are scaled (`src/launcher/src/ui/resize.rs`,
+the profile's `menu_size`); games draw at 1024x768. A 512x384 layout doubled, tried first,
+would have needed most screens laid out again. `LAUNCHER_PREVIEW_SCREEN=1024x768` shows a
+preview as the Brick does.
+
+Still to come: speeds above 1200 MHz (they need the unit's speed bin), Wi-Fi and Bluetooth, and sleep. `board/a133/patches/README.md` describes each patch.
+
