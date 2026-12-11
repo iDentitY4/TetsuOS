@@ -34,8 +34,8 @@ panel init sequence come from github.com/jkingston/trimui-brick-kernel.
 - `linux/0001-arm64-dts-allwinner-add-the-TrimUI-Brick.patch` adds the Brick's device
   tree: the microSD slot, the AXP717 with its rails as the vendor's boot0 sets them (its
   device tree's `power_sply` node: ALDO3, for one, is 3.3V there and 1.8V from the PMIC),
-  and the USB-C port as a USB device. It has no CPU operating points, as the CPU's
-  regulator (a TCS4838) has no driver, and the eMMC stays disabled: `/usr/sbin/cards`
+  and the USB-C port as a USB device. It has no CPU operating points (0036 adds them),
+  and the eMMC stays disabled: `/usr/sbin/cards`
   would take it for the H700's second card slot.
 - `linux/0002` to `0006` make the USB PHY work on the A133. They are the TrimUI Smart
   Pro port's (github.com/leow149/trimui-a133-mainline-port, its patches 0002, 0039, 0040,
@@ -75,6 +75,21 @@ panel init sequence come from github.com/jkingston/trimui-brick-kernel.
   and headphones share the codec's headphone output, with the speaker's amplifier on PH6
   (the vendor's `gpio-spk`), as on the Smart Pro. The battery is the vendor device
   tree's: 3000 mAh, charged at 1 A to 4.2V. The USB input limit is the H700's 1.5 A.
+- `linux/0034-ASoC-sun4i-codec-allow-the-A100-jack-detection-to-be-inverted.patch` and
+  `linux/0035-arm64-dts-allwinner-brick-invert-the-jack-detection.patch`: the Brick's
+  jack raises the codec's removal event when headphones go in and its plug-in event when
+  they come out, the other way round from the Smart Pro (brick-test.13: the speaker was
+  muted at start with nothing plugged in, stayed on with headphones in and went off when
+  they came out). 0034 adds `allwinner,jack-detect-inverted`, which swaps the two, and
+  0035 sets it on the Brick.
+- `linux/0036-arm64-dts-allwinner-brick-add-the-CPU-s-speeds.patch`: the CPU's supply,
+  a TCS4838 at 0x41, reads ID 0x88, which mainline's fan53555 driver takes as a Silergy
+  SYR82x with the same registers; VSEL0 is in use, as under the vendor's system. The
+  vendor's table has eleven speed bins with different voltages, and the Brick's isn't
+  known, so the table has the speeds every bin has, 408 to 1200 MHz, each at the highest
+  voltage any bin gets: 950 mV up to 816 MHz, 1025 mV at 1008 MHz, 1100 mV at 1200 MHz.
+  The regulator is held to 950 to 1100 mV. The vendor runs up to 2 GHz at 1250 mV on
+  some bins; faster speeds need the unit's bin.
 
 ## TF-A
 

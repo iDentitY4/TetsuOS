@@ -1,0 +1,137 @@
+Subject: [PATCH] arm64: dts: allwinner: brick: add the CPU's speeds
+
+The CPU's supply is a TCS4838 at 0x41 on the PRCM's I2C. Its ID register
+reads 0x88, which the fan53555 driver takes as a Silergy SYR82x, and its
+registers are the same: VSEL0 is the one in use (the vendor's system left
+it at 1250 mV with the enable bit set), so VSEL1 is the suspend one.
+
+The vendor's table has eleven speed bins with different voltages, and the
+Brick's isn't known. The table here has the speeds every bin has, 408 to
+1200 MHz, each at the highest voltage any bin gets, rounded up to the
+regulator's 12.5 mV steps, so no chip runs below its own voltage:
+
+  408 to 816 MHz   950 mV (bins 900 to 940 mV)
+  1008 MHz        1025 mV (bins 900 to 1025 mV)
+  1200 MHz        1100 mV (bins 937.5 to 1100 mV)
+
+The regulator is limited to 950 to 1100 mV, with a 4 mV/us ramp so the
+voltage has risen before the clock does. The A100 cpufreq driver reads
+the speed grade, but every bin gets the same voltages here.
+
+---
+diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-11 22:42:39.409347440 +0100
++++ b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-11 22:45:02.071478777 +0100
+@@ -4,12 +4,11 @@
+  * CPU, LPDDR3, a microSD slot, eMMC, a 1024x768 MIPI DSI panel and an
+  * XRadio XR829 for Wi-Fi and Bluetooth.
+  *
+- * The SD card, the PMIC with the battery, the USB-C port as a USB
+- * device, the panel and its backlight, the sound, the controls and the
+- * vibration motor. The values come
+- * from the vendor's device tree of a running unit, except the controls'
+- * pins and the panel's init sequence (see the gpio-keys node and the
+- * panel driver).
++ * The SD card, the PMIC with the battery, the CPU's speeds, the USB-C
++ * port as a USB device, the panel and its backlight, the sound, the
++ * controls and the vibration motor. The values come from the vendor's
++ * device tree of a running unit, except the controls' pins and the
++ * panel's init sequence (see the gpio-keys node and the panel driver).
+  *
+  * The eMMC (mmc2), with the vendor's system on it, must stay disabled until
+  * the system knows it: Tetsu OS's /usr/sbin/cards takes the controller at
+@@ -213,10 +212,67 @@
+ };
+ 
+ /*
+- * No CPU operating points: the CPU is supplied by the TCS4838, which has no
+- * driver yet, so cpufreq could raise the clock without the voltage. The CPU
+- * stays at the clock U-Boot set.
++ * The CPU's speeds that every speed bin in the vendor's table has, each at
++ * the highest voltage the table gives any bin, rounded up to the TCS4838's
++ * 12.5 mV steps, so no chip runs below its own voltage: 408 to 816 MHz at
++ * 950 mV (the bins' 900 to 940 mV), 1008 MHz at 1025 mV (900 to 1025 mV)
++ * and 1200 MHz at 1100 mV (937.5 to 1100 mV). The vendor's faster speeds
++ * exist only for some bins.
+  */
++/ {
++	cpu_opp_table: opp-table-cpu {
++		compatible = "allwinner,sun50i-a100-operating-points";
++		nvmem-cells = <&cpu_speed_grade>;
++		opp-shared;
++
++		opp-408000000 {
++			clock-latency-ns = <244144>; /* 8 32k periods */
++			opp-hz = /bits/ 64 <408000000>;
++			opp-microvolt = <950000>;
++		};
++
++		opp-600000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <600000000>;
++			opp-microvolt = <950000>;
++		};
++
++		opp-816000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <816000000>;
++			opp-microvolt = <950000>;
++		};
++
++		opp-1008000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <1008000000>;
++			opp-microvolt = <1025000>;
++		};
++
++		opp-1200000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <1200000000>;
++			opp-microvolt = <1100000>;
++		};
++	};
++};
++
++&cpu0 {
++	cpu-supply = <&reg_vdd_cpu>;
++	operating-points-v2 = <&cpu_opp_table>;
++};
++
++&cpu1 {
++	operating-points-v2 = <&cpu_opp_table>;
++};
++
++&cpu2 {
++	operating-points-v2 = <&cpu_opp_table>;
++};
++
++&cpu3 {
++	operating-points-v2 = <&cpu_opp_table>;
++};
+ 
+ /*
+  * The debug UART, on PB9 and PB10 as in the vendor's device tree. U-Boot
+@@ -239,6 +295,23 @@
+ &r_i2c0 {
+ 	status = "okay";
+ 
++	/*
++	 * The CPU's supply. Its ID (0x88) is a Silergy SYR82x's, with the
++	 * same registers: VSEL0 is in use (the vendor's system left it at
++	 * 1250 mV with the enable bit set), so VSEL1 is the suspend one.
++	 */
++	reg_vdd_cpu: regulator@41 {
++		compatible = "silergy,syr827";
++		reg = <0x41>;
++		regulator-name = "vdd-cpu";
++		regulator-min-microvolt = <950000>;
++		regulator-max-microvolt = <1100000>;
++		regulator-ramp-delay = <4000>;
++		regulator-always-on;
++		regulator-boot-on;
++		fcs,suspend-voltage-selector = <1>;
++	};
++
+ 	axp717: pmic@34 {
+ 		compatible = "x-powers,axp717";
+ 		reg = <0x34>;

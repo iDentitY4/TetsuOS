@@ -117,6 +117,11 @@ brick-test.11 showed the launcher on the panel, with the buttons working and Doo
 Cave Story playing; its power-off left the Brick halted but on, which brick-test.12 fixes.
 brick-test.12 also adds the sound (the Smart Pro port's A133 codec, with the speaker's
 amplifier on PH6; the launcher sets the volume with the DAC's control) and the battery.
+On brick-test.12 the speaker was muted: the Brick's jack switch works the other way round
+from the Smart Pro's, so the codec's plug-in and removal events are swapped (linux 0034,
+0035). brick-test.13 showed the larger menus and sound from the speaker, and Cave Story's
+sound stuttering, with the CPU fixed at 816 MHz. brick-test.14 adds CPU scaling up to
+1200 MHz (linux 0036).
 
 | Part | Details |
 | --- | --- |
@@ -152,11 +157,11 @@ What it takes, from what mainline lacks:
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at
-  816 MHz rather than 1008 MHz, and the device tree has no operating points, so Linux
-  stays there too. Under the vendor's system its registers read 0xeb and 0x17, which in
-  the Silergy SYR82x layout (712.5 mV plus 12.5 mV steps, as its range in the vendor's
-  device tree suggests) are 1250 mV, in use, and 1000 mV. Those were set by the vendor's
-  cpufreq, so the voltage it starts at is still unknown; 816 MHz needs 0.94 V at most.
+  816 MHz rather than 1008 MHz. Under the vendor's system its registers read 0xeb and
+  0x17, in the Silergy SYR82x layout (712.5 mV plus 12.5 mV steps) 1250 mV, in use, and
+  1000 mV, and its ID reads 0x88, a SYR82x's, so Linux drives it with the fan53555
+  driver. The vendor's OPP table has eleven speed bins; linux 0036 takes the speeds all
+  of them have, 408 to 1200 MHz, at the highest voltage any bin gets.
 - **DCDC2.** The SPL always programs it. What it powers on the Brick isn't known, but
   under the vendor's system its register reads 0xa8: 900 mV, with bit 7 set. The SPL sets
   900 mV and keeps the other bits (`patches/uboot/0004`).
@@ -171,5 +176,5 @@ the profile's `menu_size`); games draw at 1024x768. A 512x384 layout doubled, tr
 would have needed most screens laid out again. `LAUNCHER_PREVIEW_SCREEN=1024x768` shows a
 preview as the Brick does.
 
-Still to come: CPU scaling (the TCS4838), Wi-Fi and Bluetooth, and sleep. `board/a133/patches/README.md` describes each patch.
+Still to come: speeds above 1200 MHz (they need the unit's speed bin), Wi-Fi and Bluetooth, and sleep. `board/a133/patches/README.md` describes each patch.
 
