@@ -1,9 +1,19 @@
 #!/bin/sh
 # The codec starts muted, and the path must be complete for its DAC to run:
 # with the DAC switch off, playback fails with an I/O error.
+#
+# The TrimUI Brick (A133) has another codec: its speaker and headphones share the
+# headphone output, whose amplifier stays at 0 dB, and the launcher sets the volume
+# with the DAC's (device/profile.rs).
+
+model="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | head -n 1)"
 
 case "$1" in
 start)
+	if [ "$model" = trimui,brick ]; then
+		amixer -q cset name='Headphone Playback Volume' 7
+		exit 0
+	fi
 	amixer -q sset 'DAC' 100% on
 	amixer -q sset 'Line Out' 80% on
 	amixer -q sset 'Line Out Source' Stereo
@@ -11,7 +21,7 @@ start)
 stop)
 	# The amp stays on for 5 s after a sound, longer than the rest of a shutdown takes,
 	# and it crackles if the power goes while it's on. The launcher has exited by now.
-	amixer -q sset 'Line Out' off
+	[ "$model" = trimui,brick ] || amixer -q sset 'Line Out' off
 	amixer -q sset 'Speaker' off
 	;;
 *)

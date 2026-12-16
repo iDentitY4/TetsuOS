@@ -266,7 +266,7 @@ fn to_xrgb(format: PixelFormat, bytes: &[u8]) -> u32 {
 /// blends the two by how much of each it covers. This keeps every game pixel the same
 /// apparent width when the scale isn't a whole number, where nearest-neighbour scaling
 /// makes some a line wider than others. At whole-number scales, every weight is 256.
-fn axis_weights(source: usize, dest: usize) -> Vec<(usize, u32)> {
+pub(crate) fn axis_weights(source: usize, dest: usize) -> Vec<(usize, u32)> {
     (0..dest)
         .map(|index| {
             // In units of 1/dest of a game pixel: this line covers start..end.
@@ -286,7 +286,7 @@ fn axis_weights(source: usize, dest: usize) -> Vec<(usize, u32)> {
 
 /// `a` weighted by `weight_a` out of 256, and `b` by the rest, per colour channel. Red and
 /// blue are mixed together in one multiply, then green.
-fn mix(a: u32, b: u32, weight_a: u32) -> u32 {
+pub(crate) fn mix(a: u32, b: u32, weight_a: u32) -> u32 {
     let weight_b = 256 - weight_a;
     let red_blue = (((a & 0x00FF_00FF) * weight_a + (b & 0x00FF_00FF) * weight_b) >> 8) & 0x00FF_00FF;
     let green = (((a & 0x0000_FF00) * weight_a + (b & 0x0000_FF00) * weight_b) >> 8) & 0x0000_FF00;

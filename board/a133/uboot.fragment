@@ -1,0 +1,30 @@
+# Added to trimui_brick_defconfig (patches/uboot/0003), which has the RAM settings.
+
+# Boot straight away, without checking the console for a key: even at 0, autoboot reads
+# the serial console once, and a byte from the UART's RX pin (PB10), which nothing may
+# drive on the Brick, stops it at U-Boot's prompt: brick-test.4 stopped there, and
+# brick-test.5, with -2, which skips the check, went on to the boot command.
+CONFIG_BOOTDELAY=-2
+
+# Without a serial console U-Boot proper panics, which resets the board: brick-test.1
+# and .2 most likely looped like that, as the Brick's device tree had no UART. It has one
+# now, and this keeps a console problem from stopping a device no one can watch anyway.
+# CONFIG_REQUIRE_SERIAL_CONSOLE is not set
+
+# DCDC2 is on at boot and its use is unknown (the vendor's device tree only names it
+# axp2202-dcdc2), but the SPL always programs it, and 0 would turn it off. Under the
+# vendor's system its register (0x84) reads 0xa8: 900 mV, plus bit 7, which the SPL keeps
+# (patches/uboot/0004). U-Boot's AXP717 default would be 1000 mV.
+CONFIG_AXP_DCDC2_VOLT=900
+
+# A/B root slots with fallback, as on the H700 (board/h700/uboot.fragment has the details):
+# the RAUC bootmeth boots the first slot in BOOT_ORDER with tries left, and the other one
+# after 3 failed tries. The count is kept on TETSU-BOOT (partition 1), in two copies.
+CONFIG_BOOTMETH_RAUC=y
+CONFIG_BOOTMETH_RAUC_BOOT_ORDER="A B"
+CONFIG_BOOTMETH_RAUC_PARTITIONS="2,2 3,3"
+CONFIG_BOOTMETH_RAUC_DEFAULT_TRIES=3
+CONFIG_BOOTMETH_RAUC_RESET_ALL_ZERO_TRIES=y
+CONFIG_ENV_FAT_DEVICE_AND_PART=":1"
+CONFIG_ENV_REDUNDANT=y
+CONFIG_BOOTCOMMAND="bootflow scan; run distro_bootcmd"

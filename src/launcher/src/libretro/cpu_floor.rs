@@ -44,6 +44,8 @@ pub(super) struct CpuFloor {
     frames: u32,
     busy: Duration,
     slow_windows: u32,
+    /// Whether a game that is slow at the top speed has been logged, once a game.
+    logged_at_top: bool,
 }
 
 impl CpuFloor {
@@ -55,7 +57,7 @@ impl CpuFloor {
         speeds.sort_unstable();
         let floor = GAME_SPEED.min(top);
         write_floor(floor);
-        Self { speeds, top, floor, start: Instant::now(), frames: 0, busy: Duration::ZERO, slow_windows: 0 }
+        Self { speeds, top, floor, start: Instant::now(), frames: 0, busy: Duration::ZERO, slow_windows: 0, logged_at_top: false }
     }
 
     /// Starts measuring again, after the in-game menu or fast-forward, whose frames don't
@@ -86,17 +88,19 @@ impl CpuFloor {
             return;
         }
         self.slow_windows = 0;
-        let current = std::fs::read_to_string(CPU_SPEED_PATH).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(self.floor);
+        let read: Option<u32> = std::fs::read_to_string(CPU_SPEED_PATH).ok().and_then(|text| text.trim().parse().ok());
+        let current = read.unwrap_or(self.floor);
         let period = Duration::from_secs_f64(1.0 / expected_hz);
+        let ms = busy_per_frame.as_secs_f64() * 1000.0;
         if let Some(speed) = wanted_speed(&self.speeds, self.floor.max(current), self.top, busy_per_frame, period) {
-            println!(
-                "cpu: {fps:.1} fps of {expected_hz:.1}, {:.1} ms a frame at {} MHz: lowest speed now {} MHz",
-                busy_per_frame.as_secs_f64() * 1000.0,
-                current / 1000,
-                speed / 1000
-            );
+            println!("cpu: {fps:.1} fps of {expected_hz:.1}, {ms:.1} ms a frame at {} MHz: lowest speed now {} MHz", current / 1000, speed / 1000);
             self.floor = speed;
             write_floor(speed);
+        } else if !self.logged_at_top {
+            // Without a faster speed, or without CPU scaling at all (the Brick, so far)
+            let at = read.map_or_else(|| "a fixed speed".to_string(), |speed| format!("{} MHz", speed / 1000));
+            println!("cpu: {fps:.1} fps of {expected_hz:.1}, {ms:.1} ms a frame at {at}: no faster speed");
+            self.logged_at_top = true;
         }
     }
 }

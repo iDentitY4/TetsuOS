@@ -36,6 +36,12 @@ pub struct Profile {
     /// Whether a 50 Hz game may stretch the panel's mode to its rate: only on the NV3052C
     /// panel of the RG35XX family, where 50 HZ GAMES AT 50 HZ was checked.
     pub fifty_hz: bool,
+    /// The sound card's volume control, for `amixer cget` and `cset`, and its highest level.
+    pub volume_control: &'static str,
+    pub volume_max: u32,
+    /// The size the menus are laid out at on a screen too large for them to read well
+    /// there, and scaled up from (`ui::resize`): none draws them at the screen's size.
+    pub menu_size: Option<(usize, usize)>,
 }
 
 // The H700 devices share the AXP717 power chip and the backlight, so they differ here
@@ -49,6 +55,10 @@ const SP_V2_HZ: f64 = 24_000_000.0 / (720.0 * 560.0);
 const AXP717_BATTERY: &str = "/sys/class/power_supply/axp20x-battery";
 const AXP717_USB: &str = "/sys/class/power_supply/axp20x-usb";
 const BACKLIGHT: &str = "/sys/class/backlight/backlight";
+/// The H616 codec's line out, which drives the speaker and headphones: 32 levels, of
+/// which 0 and 1 mute.
+const LINE_OUT_VOLUME: &str = "name=Line Out Playback Volume";
+const LINE_OUT_MAX: u32 = 31;
 
 pub const RG35XX_SP: Profile = Profile {
     compatible: "anbernic,rg35xx-sp",
@@ -63,6 +73,9 @@ pub const RG35XX_SP: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: SP_V2_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 pub(crate) const RG35XX_PLUS: Profile = Profile {
@@ -78,6 +91,9 @@ pub(crate) const RG35XX_PLUS: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 pub(crate) const RG35XX_H: Profile = Profile {
@@ -93,6 +109,9 @@ pub(crate) const RG35XX_H: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 pub(crate) const RG35XX_2024: Profile = Profile {
@@ -108,6 +127,9 @@ pub(crate) const RG35XX_2024: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 // Devices from ROCKNIX's device trees (kernel patch 0021), on the same power chip.
@@ -124,6 +146,9 @@ const RG35XX_PRO: Profile = Profile {
     panel_hz: NV3052C_HZ,
     second_panel_hz: NV3052C_HZ,
     fifty_hz: true,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG40XX_H: Profile = Profile {
@@ -139,6 +164,9 @@ const RG40XX_H: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG40XX_V: Profile = Profile {
@@ -154,6 +182,9 @@ const RG40XX_V: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG34XX: Profile = Profile {
@@ -169,6 +200,9 @@ const RG34XX: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG34XX_SP: Profile = Profile {
@@ -184,6 +218,9 @@ const RG34XX_SP: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
 };
 
 const RG_CUBEXX: Profile = Profile {
@@ -199,6 +236,33 @@ const RG_CUBEXX: Profile = Profile {
     panel_hz: 60.0,
     second_panel_hz: 60.0,
     fifty_hz: false,
+    volume_control: LINE_OUT_VOLUME,
+    volume_max: LINE_OUT_MAX,
+    menu_size: None,
+};
+
+/// The Brick (A133P, `board/a133`), on the same power chip: 1024x768 at 51 MHz over
+/// 1080 x 784 pixels a frame. Its XR829 has no driver yet, so no Wi-Fi or Bluetooth.
+/// 3000 mAh is the vendor device tree's battery capacity.
+const TRIMUI_BRICK: Profile = Profile {
+    compatible: "trimui,brick",
+    name: "TrimUI Brick",
+    device_tree: "boot/allwinner/sun50i-a133-trimui-brick.dtb",
+    battery: AXP717_BATTERY,
+    usb_power: AXP717_USB,
+    backlight: BACKLIGHT,
+    battery_mah: 3000,
+    wireless: false,
+    hostname: "tetsu-brick",
+    panel_hz: 51_000_000.0 / (1080.0 * 784.0),
+    second_panel_hz: 51_000_000.0 / (1080.0 * 784.0),
+    fifty_hz: false,
+    // Its codec's DAC: 64 levels of about 1.2 dB. The headphone output it shares with
+    // the speaker has only 8 levels of 6 dB, so S20audio keeps that at 0 dB.
+    volume_control: "name=DAC Playback Volume",
+    volume_max: 63,
+    // 1024x768: the menus are laid out at 640x480 and scaled by 1.6
+    menu_size: Some((640, 480)),
 };
 
 const PROFILES: &[Profile] = &[
@@ -212,6 +276,7 @@ const PROFILES: &[Profile] = &[
     RG34XX,
     RG34XX_SP,
     RG_CUBEXX,
+    TRIMUI_BRICK,
 ];
 
 /// The profile for a `compatible` property: names ending in NUL, the device's own first.
@@ -244,14 +309,19 @@ mod tests {
         assert_eq!(find(b"anbernic,rg35xx-sp\0allwinner,sun50i-h700\0").map(|p| p.name), Some("Anbernic RG35XX SP"));
         assert_eq!(find(b"anbernic,rg35xx-plus\0allwinner,sun50i-h700\0").map(|p| p.name), Some("Anbernic RG35XX Plus"));
         assert!(find(b"allwinner,sun50i-h700\0").is_none(), "the chip alone isn't a device");
+        assert_eq!(find(b"trimui,brick\0allwinner,sun50i-a100\0").map(|p| p.name), Some("TrimUI Brick"));
         assert!(find(b"").is_none());
     }
 
     #[test]
     fn each_device_tree_and_hostname_is_named_after_the_device() {
         for profile in PROFILES {
-            let model = profile.compatible.strip_prefix("anbernic,").unwrap();
-            assert_eq!(profile.device_tree, format!("boot/allwinner/sun50i-h700-anbernic-{model}.dtb"));
+            let (vendor, model) = profile.compatible.split_once(',').unwrap();
+            let device_tree = match vendor {
+                "anbernic" => format!("boot/allwinner/sun50i-h700-anbernic-{model}.dtb"),
+                _ => format!("boot/allwinner/sun50i-a133-{vendor}-{model}.dtb"),
+            };
+            assert_eq!(profile.device_tree, device_tree);
             // As S16hostname makes it, so the launcher and the system agree
             assert_eq!(profile.hostname, format!("tetsu-{}", model.replace('-', "")));
             assert!(crate::wifi::network::valid_hostname(profile.hostname), "{}", profile.hostname);
@@ -267,7 +337,8 @@ mod tests {
     }
 
     #[test]
-    fn only_the_2024_lacks_wifi_and_bluetooth() {
-        assert!(PROFILES.iter().all(|profile| profile.wireless == (profile.compatible != "anbernic,rg35xx-2024")));
+    fn only_the_2024_and_the_brick_lack_wifi_and_bluetooth() {
+        let without = ["anbernic,rg35xx-2024", "trimui,brick"];
+        assert!(PROFILES.iter().all(|profile| profile.wireless != without.contains(&profile.compatible)));
     }
 }
