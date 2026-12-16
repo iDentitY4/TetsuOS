@@ -121,7 +121,9 @@ On brick-test.12 the speaker was muted: the Brick's jack switch works the other 
 from the Smart Pro's, so the codec's plug-in and removal events are swapped (linux 0034,
 0035). brick-test.13 showed the larger menus and sound from the speaker, and Cave Story's
 sound stuttering, with the CPU fixed at 816 MHz. brick-test.14 adds CPU scaling up to
-1200 MHz (linux 0036).
+1200 MHz (linux 0036), and showed headphones, reboot and the charging screen working.
+brick-test.15 runs a c0 chip (speed fuse 0x8000, as on the tester's Brick) up to 1800 MHz,
+slows the CPU from 80 C, and adds the H700's patches for sleep and vibration.
 
 | Part | Details |
 | --- | --- |
@@ -157,11 +159,11 @@ What it takes, from what mainline lacks:
 - **The boot chain.** TF-A has the A133 only on its master branch, which loads BL31 into
   DRAM at 0x40000000, where U-Boot now puts it (`patches/uboot/0002`).
 - **The CPU's voltage.** U-Boot doesn't drive the TCS4838, so the SPL runs the CPU at
-  816 MHz rather than 1008 MHz. Under the vendor's system its registers read 0xeb and
-  0x17, in the Silergy SYR82x layout (712.5 mV plus 12.5 mV steps) 1250 mV, in use, and
-  1000 mV, and its ID reads 0x88, a SYR82x's, so Linux drives it with the fan53555
-  driver. The vendor's OPP table has eleven speed bins; linux 0036 takes the speeds all
-  of them have, 408 to 1200 MHz, at the highest voltage any bin gets.
+  816 MHz rather than 1008 MHz. Its ID reads 0x88, a Silergy SYR82x's, so Linux drives
+  it with the fan53555 driver. The vendor's OPP table has eleven speed bins; the speed
+  fuse is the SID's first two bytes (at 0x03006200: the SID's data starts at 0x200).
+  linux 0036 and 0042 give bin c0 (0x8000) its own voltages up to 1800 MHz, and any other
+  bin the speeds all of them have, 408 to 1200 MHz, at the highest voltage any bin gets.
 - **DCDC2.** The SPL always programs it. What it powers on the Brick isn't known, but
   under the vendor's system its register reads 0xa8: 900 mV, with bit 7 set. The SPL sets
   900 mV and keeps the other bits (`patches/uboot/0004`).
@@ -176,5 +178,5 @@ the profile's `menu_size`); games draw at 1024x768. A 512x384 layout doubled, tr
 would have needed most screens laid out again. `LAUNCHER_PREVIEW_SCREEN=1024x768` shows a
 preview as the Brick does.
 
-Still to come: speeds above 1200 MHz (they need the unit's speed bin), Wi-Fi and Bluetooth, and sleep. `board/a133/patches/README.md` describes each patch.
+Still to come: Wi-Fi and Bluetooth (the XR829 has no mainline driver), and checking sleep. `board/a133/patches/README.md` describes each patch.
 

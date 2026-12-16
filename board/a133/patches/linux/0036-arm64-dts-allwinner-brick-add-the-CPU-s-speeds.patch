@@ -5,23 +5,31 @@ reads 0x88, which the fan53555 driver takes as a Silergy SYR82x, and its
 registers are the same: VSEL0 is the one in use (the vendor's system left
 it at 1250 mV with the enable bit set), so VSEL1 is the suspend one.
 
-The vendor's table has eleven speed bins with different voltages, and the
-Brick's isn't known. The table here has the speeds every bin has, 408 to
-1200 MHz, each at the highest voltage any bin gets, rounded up to the
+The vendor's table has eleven speed bins with their own voltages, and the
+speed fuse, the SID's first two bytes, says which bin a chip is (patch
+0042 reads it). The tester's Brick reads 0x8000, bin c0 (speed1 here),
+which gets the vendor's c0 voltages up to 1800 MHz; its 1992 MHz at
+1250 mV is left out. Any other fuse (speed0) gets the speeds every bin
+has, each at the highest voltage any bin gets, rounded up to the
 regulator's 12.5 mV steps, so no chip runs below its own voltage:
 
-  408 to 816 MHz   950 mV (bins 900 to 940 mV)
-  1008 MHz        1025 mV (bins 900 to 1025 mV)
-  1200 MHz        1100 mV (bins 937.5 to 1100 mV)
+  MHz    speed0 (any bin)   speed1 (c0)
+  408       950 mV            900 mV
+  600       950 mV            900 mV
+  816       950 mV            900 mV
+  1008     1025 mV            900 mV
+  1200     1100 mV          937.5 mV
+  1416       -               1025 mV
+  1608       -               1100 mV
+  1800       -             1187.5 mV
 
-The regulator is limited to 950 to 1100 mV, with a 4 mV/us ramp so the
-voltage has risen before the clock does. The A100 cpufreq driver reads
-the speed grade, but every bin gets the same voltages here.
+The regulator is limited to 900 to 1187.5 mV, with a 4 mV/us ramp so the
+voltage has risen before the clock does.
 
 ---
 diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
---- a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-11 22:42:39.409347440 +0100
-+++ b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-11 22:45:02.071478777 +0100
+--- a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-14 21:35:44.303716875 +0100
++++ b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-14 21:35:55.803532830 +0100
 @@ -4,12 +4,11 @@
   * CPU, LPDDR3, a microSD slot, eMMC, a 1024x768 MIPI DSI panel and an
   * XRadio XR829 for Wi-Fi and Bluetooth.
@@ -40,55 +48,88 @@ diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/ar
   *
   * The eMMC (mmc2), with the vendor's system on it, must stay disabled until
   * the system knows it: Tetsu OS's /usr/sbin/cards takes the controller at
-@@ -213,10 +212,67 @@
+@@ -213,10 +212,100 @@
  };
  
  /*
 - * No CPU operating points: the CPU is supplied by the TCS4838, which has no
 - * driver yet, so cpufreq could raise the clock without the voltage. The CPU
 - * stays at the clock U-Boot set.
-+ * The CPU's speeds that every speed bin in the vendor's table has, each at
-+ * the highest voltage the table gives any bin, rounded up to the TCS4838's
-+ * 12.5 mV steps, so no chip runs below its own voltage: 408 to 816 MHz at
-+ * 950 mV (the bins' 900 to 940 mV), 1008 MHz at 1025 mV (900 to 1025 mV)
-+ * and 1200 MHz at 1100 mV (937.5 to 1100 mV). The vendor's faster speeds
-+ * exist only for some bins.
++ * The CPU's speeds. The vendor's table gives each speed bin its own
++ * voltages, and the speed fuse (the SID's first two bytes) says which bin a
++ * chip is. Bin c0, fuse 0x8000 (the tester's Brick, speed1 here), has its
++ * own voltages, up to 1800 MHz; the vendor's 1992 MHz at 1250 mV is left
++ * out. Any other fuse (speed0) gets the speeds every bin has, 408 to
++ * 1200 MHz, each at the highest voltage the table gives any bin, rounded up
++ * to the TCS4838's 12.5 mV steps.
   */
 +/ {
 +	cpu_opp_table: opp-table-cpu {
-+		compatible = "allwinner,sun50i-a100-operating-points";
-+		nvmem-cells = <&cpu_speed_grade>;
++		compatible = "allwinner,sun50i-a133-operating-points";
++		nvmem-cells = <&cpu_speed_fuse>;
 +		opp-shared;
 +
 +		opp-408000000 {
 +			clock-latency-ns = <244144>; /* 8 32k periods */
 +			opp-hz = /bits/ 64 <408000000>;
-+			opp-microvolt = <950000>;
++			opp-microvolt-speed0 = <950000>;
++			opp-microvolt-speed1 = <900000>;
 +		};
 +
 +		opp-600000000 {
 +			clock-latency-ns = <244144>;
 +			opp-hz = /bits/ 64 <600000000>;
-+			opp-microvolt = <950000>;
++			opp-microvolt-speed0 = <950000>;
++			opp-microvolt-speed1 = <900000>;
 +		};
 +
 +		opp-816000000 {
 +			clock-latency-ns = <244144>;
 +			opp-hz = /bits/ 64 <816000000>;
-+			opp-microvolt = <950000>;
++			opp-microvolt-speed0 = <950000>;
++			opp-microvolt-speed1 = <900000>;
 +		};
 +
 +		opp-1008000000 {
 +			clock-latency-ns = <244144>;
 +			opp-hz = /bits/ 64 <1008000000>;
-+			opp-microvolt = <1025000>;
++			opp-microvolt-speed0 = <1025000>;
++			opp-microvolt-speed1 = <900000>;
 +		};
 +
 +		opp-1200000000 {
 +			clock-latency-ns = <244144>;
 +			opp-hz = /bits/ 64 <1200000000>;
-+			opp-microvolt = <1100000>;
++			opp-microvolt-speed0 = <1100000>;
++			opp-microvolt-speed1 = <937500 937500 940000>;
 +		};
++
++		opp-1416000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <1416000000>;
++			opp-microvolt-speed1 = <1020000 1020000 1025000>;
++			opp-supported-hw = <0x2>;
++		};
++
++		opp-1608000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <1608000000>;
++			opp-microvolt-speed1 = <1100000>;
++			opp-supported-hw = <0x2>;
++		};
++
++		opp-1800000000 {
++			clock-latency-ns = <244144>;
++			opp-hz = /bits/ 64 <1800000000>;
++			opp-microvolt-speed1 = <1180000 1180000 1187500>;
++			opp-supported-hw = <0x2>;
++		};
++	};
++};
++
++&{/soc/efuse@3006000} {
++	cpu_speed_fuse: cpu-speed-fuse@0 {
++		reg = <0x0 0x2>;
 +	};
 +};
 +
@@ -111,7 +152,7 @@ diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/ar
  
  /*
   * The debug UART, on PB9 and PB10 as in the vendor's device tree. U-Boot
-@@ -239,6 +295,23 @@
+@@ -239,6 +328,23 @@
  &r_i2c0 {
  	status = "okay";
  
@@ -124,8 +165,8 @@ diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/ar
 +		compatible = "silergy,syr827";
 +		reg = <0x41>;
 +		regulator-name = "vdd-cpu";
-+		regulator-min-microvolt = <950000>;
-+		regulator-max-microvolt = <1100000>;
++		regulator-min-microvolt = <900000>;
++		regulator-max-microvolt = <1187500>;
 +		regulator-ramp-delay = <4000>;
 +		regulator-always-on;
 +		regulator-boot-on;

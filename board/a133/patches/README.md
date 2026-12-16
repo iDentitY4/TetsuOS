@@ -85,11 +85,20 @@ panel init sequence come from github.com/jkingston/trimui-brick-kernel.
 - `linux/0036-arm64-dts-allwinner-brick-add-the-CPU-s-speeds.patch`: the CPU's supply,
   a TCS4838 at 0x41, reads ID 0x88, which mainline's fan53555 driver takes as a Silergy
   SYR82x with the same registers; VSEL0 is in use, as under the vendor's system. The
-  vendor's table has eleven speed bins with different voltages, and the Brick's isn't
-  known, so the table has the speeds every bin has, 408 to 1200 MHz, each at the highest
-  voltage any bin gets: 950 mV up to 816 MHz, 1025 mV at 1008 MHz, 1100 mV at 1200 MHz.
-  The regulator is held to 950 to 1100 mV. The vendor runs up to 2 GHz at 1250 mV on
-  some bins; faster speeds need the unit's bin.
+  vendor's table has eleven speed bins with their own voltages. A chip whose speed fuse
+  reads 0x8000, bin c0 like the tester's, gets c0's voltages up to 1800 MHz (the vendor's
+  1992 MHz at 1250 mV is left out); any other fuse gets the speeds every bin has, 408 to
+  1200 MHz, each at the highest voltage any bin gets. The regulator is held to 900 to
+  1187.5 mV.
+- `linux/0037` to `0040` are the H700 board's patches 0010 (the power button's press
+  that wakes the device isn't reported), 0011 (the codec's suspend), 0012 (the USB
+  session kept through sleep) and 0016 (an effect updated while playing stops), which
+  are about drivers rather than boards and apply unchanged.
+- `linux/0041-arm64-dts-allwinner-a100-Add-CPU-thermal-trips.patch` is the Smart Pro
+  port's 0063: the CPU slows down from 80 C and the device powers off at 110 C, the
+  vendor's values. Rebased onto 7.2.15's includes, its trips and maps unchanged.
+- `linux/0042-cpufreq-sun50i-add-the-A133-s-speed-fuse.patch` reads the A133's speed
+  fuse, the SID's first two bytes, for 0036's table: 0x8000 is index 1, anything else 0.
 
 ## TF-A
 
