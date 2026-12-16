@@ -230,13 +230,23 @@ struct Stats {
     run_time: Duration,
     screen_time: Duration,
     vsync_time: Duration,
+    /// The longest a frame took to run and show, not counting the wait for the panel:
+    /// a game can keep its rate on average and still miss a refresh now and then.
+    slowest: Duration,
     /// Extra frames run by fast-forward.
     fast_frames: u64,
 }
 
 impl Stats {
     fn new(start: Instant) -> Stats {
-        Stats { start, run_time: Duration::ZERO, screen_time: Duration::ZERO, vsync_time: Duration::ZERO, fast_frames: 0 }
+        Stats {
+            start,
+            run_time: Duration::ZERO,
+            screen_time: Duration::ZERO,
+            vsync_time: Duration::ZERO,
+            slowest: Duration::ZERO,
+            fast_frames: 0,
+        }
     }
 
     /// Starts the times over from now. The count of fast-forward frames stays.
@@ -245,6 +255,7 @@ impl Stats {
         self.run_time = Duration::ZERO;
         self.screen_time = Duration::ZERO;
         self.vsync_time = Duration::ZERO;
+        self.slowest = Duration::ZERO;
     }
 
     /// Prints the statistics line for the last `STATS_FRAMES` frames, and starts over.
@@ -257,12 +268,13 @@ impl Stats {
         let emulate = self.run_time.saturating_sub(scale + audio);
         let speed = std::fs::read_to_string(CPU_SPEED_PATH).unwrap_or_default();
         println!(
-            "{fps:.2} fps, ms per frame: emulate {:.1}, scale {:.1}, screen {:.1}, audio wait {:.1}, vsync wait {:.1}, cpu {} kHz, speed {:.1}x",
+            "{fps:.2} fps, ms per frame: emulate {:.1}, scale {:.1}, screen {:.1}, audio wait {:.1}, vsync wait {:.1}, slowest {:.1}, cpu {} kHz, speed {:.1}x",
             per_frame(emulate),
             per_frame(scale),
             per_frame(self.screen_time),
             per_frame(audio),
             per_frame(self.vsync_time),
+            self.slowest.as_secs_f64() * 1000.0,
             speed.trim(),
             (STATS_FRAMES + self.fast_frames) as f64 / STATS_FRAMES as f64,
         );
@@ -558,7 +570,9 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
         if !fast {
             // Without the panel's pace, the game runs at its own rate.
             let expected_hz = if vsync_works { panel_hz } else { fps };
-            cpu_floor.frame(run_start.elapsed().saturating_sub(stats.vsync_time - vsync_before), expected_hz);
+            let busy = run_start.elapsed().saturating_sub(stats.vsync_time - vsync_before);
+            stats.slowest = stats.slowest.max(busy);
+            cpu_floor.frame(busy, expected_hz);
         }
 
         frames += 1;
