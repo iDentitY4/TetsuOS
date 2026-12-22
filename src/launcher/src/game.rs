@@ -98,7 +98,7 @@ pub(crate) fn play_game(rom: &Path, events: &Receiver<Event>) -> io::Result<Endi
                         let _ = input.write_all(&[percent as u8]);
                     }
                 }
-                Some(Button::Lid) => {
+                Some(Button::Lid | Button::Sleep) => {
                     // The game saves where it is when it sees the lid close.
                     sleep(SAVE_BEFORE_SLEEP);
                     sleep_until_lid_opens(events);

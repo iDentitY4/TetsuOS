@@ -1,0 +1,25 @@
+Subject: [PATCH] arm64: dts: allwinner: brick: invert the jack detection
+
+The Brick's headphone jack raises the codec's removal event when
+headphones go in, so the speaker stayed on with headphones in and was
+muted without them (brick-test.13).
+
+---
+diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-11 22:35:49.377556588 +0100
++++ b/arch/arm64/boot/dts/allwinner/sun50i-a133-trimui-brick.dts	2026-12-11 22:35:49.388813809 +0100
+@@ -377,11 +377,13 @@
+ /*
+  * The speaker and the headphones share the codec's headphone output: the
+  * speaker's amplifier is switched by PH6, and the codec's jack detection
+- * mutes it while headphones are in.
++ * mutes it while headphones are in. The Brick's jack raises the codec's
++ * removal event when headphones go in (brick-test.13).
+  */
+ &codec {
+ 	allwinner,audio-routing = "Speaker", "HP",
+ 				  "Headphone", "HP";
++	allwinner,jack-detect-inverted;
+ 	allwinner,pa-gpios = <&pio 7 6 GPIO_ACTIVE_HIGH>;
+ 	status = "okay";
+ };

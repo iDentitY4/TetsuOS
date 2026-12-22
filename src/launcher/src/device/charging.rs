@@ -81,7 +81,9 @@ pub(crate) fn show(framebuffer: &mut Framebuffer, events: &Receiver<Event>) -> i
         }
     }
     set_backlight(true);
-    // Presses made here aren't for the menus.
+    // Presses made here aren't for the menus, nor is the power button's release, where a
+    // short press sleeps.
+    crate::ui::input::forget_power_press();
     events.try_iter().for_each(drop);
     println!("charging: the power button was pressed, starting fully");
     Ok(())

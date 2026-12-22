@@ -32,8 +32,24 @@ pub(crate) fn preview_size() -> (usize, usize) {
         .unwrap_or((640, 480))
 }
 
+/// A screen to show the preview on, as `LAUNCHER_PREVIEW_SCREEN` such as `1024x768`, which
+/// scales it up as the device does (`ui::resize`), to see the Brick's menus.
+fn preview_screen() -> Option<(usize, usize)> {
+    let text = std::env::var("LAUNCHER_PREVIEW_SCREEN").ok()?;
+    let (width, height) = text.split_once('x')?;
+    Some((width.parse().ok()?, height.parse().ok()?))
+}
+
 pub(crate) fn write_ppm(canvas: &canvas::Canvas, path: &str) -> io::Result<()> {
     let mut file = io::BufWriter::new(std::fs::File::create(path)?);
+    if let Some(screen) = preview_screen() {
+        let pixels = crate::ui::resize::scaled_rect(canvas, screen, (0, 0, screen.0, screen.1));
+        write!(file, "P6\n{} {}\n255\n", screen.0, screen.1)?;
+        for pixel in pixels {
+            file.write_all(&[(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8])?;
+        }
+        return file.flush();
+    }
     write!(file, "P6\n{} {}\n255\n", canvas.width, canvas.height)?;
     for pixel in &canvas.pixels {
         file.write_all(&[pixel.0, pixel.1, pixel.2])?;

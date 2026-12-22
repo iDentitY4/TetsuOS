@@ -201,6 +201,22 @@ struct Pages {
 /// The paused game's picture and its size, which every menu screen is drawn over.
 type Backdrop = (Vec<u32>, (usize, usize));
 
+/// The screen's picture at `size`, the menus', which is smaller on a screen they are scaled
+/// up on: one screen pixel for each of theirs is enough for a dimmed backdrop.
+fn shrink((pixels, (width, height)): Backdrop, size: (usize, usize)) -> Backdrop {
+    if size == (width, height) || size.0 == 0 || size.1 == 0 || pixels.len() < width * height {
+        return (pixels, (width, height));
+    }
+    let shrunk = (0..size.1)
+        .flat_map(|y| {
+            let row = y * height / size.1 * width;
+            (0..size.0).map(move |x| row + x * width / size.0)
+        })
+        .map(|index| pixels[index])
+        .collect();
+    (shrunk, size)
+}
+
 /// The answer of a cheat download that ended, which a lost download does as a failure.
 fn poll_download(download: &mut Option<Receiver<Downloaded>>) -> Option<Downloaded> {
     let result = match download.as_ref()?.try_recv() {
@@ -431,7 +447,8 @@ pub(super) fn pause(
     (events, volume_levels): (&Receiver<Event>, &Receiver<u32>),
 ) -> io::Result<AfterMenu> {
     let Game { rom, save, cheat_source, switch_to } = *game;
-    let backdrop: Backdrop = with_host(super::host::Host::whole_screen);
+    // The menus are drawn at `size()`, so a screen they draw larger gives a smaller one
+    let backdrop: Backdrop = shrink(with_host(super::host::Host::whole_screen), framebuffer.size());
     let _silence = Silence::start(core.av_info.timing.sample_rate);
     let disk_control = with_host(|host| host.disk_control);
     menu.open(disk_control.map_or(0, |control| control.current()));
@@ -561,4 +578,16 @@ pub(super) fn pause(
         super::play::draw_whole_screen(framebuffer)?;
     }
     Ok(after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_backdrop_shrinks_to_the_menus_size() {
+        let pixels: Vec<u32> = (0..16).collect();
+        assert_eq!(shrink((pixels.clone(), (4, 4)), (4, 4)), (pixels, (4, 4)));
+        assert_eq!(shrink(((0..16).collect(), (4, 4)), (2, 2)), (vec![0, 2, 8, 10], (2, 2)));
+    }
 }

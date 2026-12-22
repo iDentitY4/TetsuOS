@@ -13,6 +13,7 @@ use crate::ui::input::{Button, Controls};
 use crate::settings::{NoticePlace, NoticePlaces};
 use crate::ingame::pause::{MenuTrigger, Opening, PauseMenu};
 use crate::library::play_log;
+use crate::game::SAVE_BEFORE_SLEEP;
 use crate::library::play_time::PlayClock;
 use crate::device::power::Level;
 use crate::ingame::rumble::Rumble;
@@ -59,6 +60,9 @@ const WARNING_POSITION: (usize, usize) = (6, 6);
 /// Holding this runs the game faster, on every console but the `PlayStation`, whose games
 /// use it (`controls::r2_fast_forwards`).
 const FAST_FORWARD_BUTTON: Button = Button::R2;
+/// How much longer than the menus wait to sleep (`game::SAVE_BEFORE_SLEEP`) the motor stays
+/// still after the power button's sleep, counted in running time.
+const RUMBLE_AFTER_WAKE: Duration = Duration::from_millis(500);
 
 /// How long each panel refresh may spend on extra frames while fast-forwarding. With the
 /// frame that is shown, this stays inside one refresh, so sound keeps flowing: at 8 ms,
@@ -77,13 +81,15 @@ fn draw_fast_forward(framebuffer: &mut Framebuffer, on: bool) -> io::Result<()> 
     if on {
         framebuffer.blit_canvas(&canvas, x, WARNING_POSITION.1)
     } else {
-        restore_area(framebuffer, (x, WARNING_POSITION.1, canvas.width, canvas.height))
+        let area = framebuffer.physical_area((x, WARNING_POSITION.1, canvas.width, canvas.height));
+        restore_area(framebuffer, area)
     }
 }
 
-/// Draws the game's picture and border again over an area something else covered.
+/// Draws the game's picture and border again over an area something else covered, in the
+/// screen's own pixels.
 fn restore_area(framebuffer: &mut Framebuffer, area: crate::ui::fb::Area) -> io::Result<()> {
-    let size = framebuffer.size();
+    let size = framebuffer.physical_size();
     let pixels = with_host(|host| picture_in_area(&host.frame, host.frame_size, &host.border, size, area));
     framebuffer.blit(&pixels, area.2, area.3, area.0, area.1)
 }
@@ -228,13 +234,23 @@ struct Stats {
     run_time: Duration,
     screen_time: Duration,
     vsync_time: Duration,
+    /// The longest a frame took to run and show, not counting the wait for the panel:
+    /// a game can keep its rate on average and still miss a refresh now and then.
+    slowest: Duration,
     /// Extra frames run by fast-forward.
     fast_frames: u64,
 }
 
 impl Stats {
     fn new(start: Instant) -> Stats {
-        Stats { start, run_time: Duration::ZERO, screen_time: Duration::ZERO, vsync_time: Duration::ZERO, fast_frames: 0 }
+        Stats {
+            start,
+            run_time: Duration::ZERO,
+            screen_time: Duration::ZERO,
+            vsync_time: Duration::ZERO,
+            slowest: Duration::ZERO,
+            fast_frames: 0,
+        }
     }
 
     /// Starts the times over from now. The count of fast-forward frames stays.
@@ -243,6 +259,7 @@ impl Stats {
         self.run_time = Duration::ZERO;
         self.screen_time = Duration::ZERO;
         self.vsync_time = Duration::ZERO;
+        self.slowest = Duration::ZERO;
     }
 
     /// Prints the statistics line for the last `STATS_FRAMES` frames, and starts over.
@@ -255,12 +272,13 @@ impl Stats {
         let emulate = self.run_time.saturating_sub(scale + audio);
         let speed = std::fs::read_to_string(CPU_SPEED_PATH).unwrap_or_default();
         println!(
-            "{fps:.2} fps, ms per frame: emulate {:.1}, scale {:.1}, screen {:.1}, audio wait {:.1}, vsync wait {:.1}, cpu {} kHz, speed {:.1}x",
+            "{fps:.2} fps, ms per frame: emulate {:.1}, scale {:.1}, screen {:.1}, audio wait {:.1}, vsync wait {:.1}, slowest {:.1}, cpu {} kHz, speed {:.1}x",
             per_frame(emulate),
             per_frame(scale),
             per_frame(self.screen_time),
             per_frame(audio),
             per_frame(self.vsync_time),
+            self.slowest.as_secs_f64() * 1000.0,
             speed.trim(),
             (STATS_FRAMES + self.fast_frames) as f64 / STATS_FRAMES as f64,
         );
@@ -386,7 +404,8 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
     }
     crate::device::audio_out::watch();
     let directory = save.parent().unwrap_or(Path::new("."));
-    set_host(directory, framebuffer.size(), setup, console, layout_for(save, console))?;
+    // The picture at the screen's own size, also where the menus are drawn larger
+    set_host(directory, framebuffer.physical_size(), setup, console, layout_for(save, console))?;
     with_host(|host| {
         host.choices = core_options::choices_for(save, console);
         host.rumble = Rumble::new(settings::get().vibration);
@@ -443,6 +462,8 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
     let mut ending = Ending::Quit;
     // QUIT's START OVER drops the place, so the next start begins from the game's save.
     let mut keep_place = true;
+    // When the motor may run again after the power button's sleep.
+    let mut rumble_back = None;
     loop {
         let (leave, open_menu, lid_closed) = with_host(|host| {
             let (mut open_menu, mut lid_closed) = (None, false);
@@ -450,18 +471,28 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
                 host.controls.apply(&event);
                 open_menu = trigger.update(&event).or(open_menu);
                 let closing = event.pressed() == Some(Button::Lid);
-                lid_closed |= closing;
+                let power_sleep = event.pressed() == Some(Button::Sleep);
+                lid_closed |= closing || power_sleep;
                 // The game runs on while the lid is closed, until the device sleeps.
-                if closing {
+                if closing || power_sleep {
                     host.rumble.hold();
                 } else if event.is_lid_opening() {
                     host.rumble.release();
+                }
+                // No lid opens after the power button's sleep: the motor comes back once
+                // the game has run that long again, as the clock stops while asleep.
+                if power_sleep {
+                    rumble_back = Some(Instant::now() + SAVE_BEFORE_SLEEP + RUMBLE_AFTER_WAKE);
                 }
             }
             (wants_to_leave(&host.controls) || host.shut_down, open_menu, lid_closed)
         });
         if leave {
             break;
+        }
+        if rumble_back.is_some_and(|at| Instant::now() >= at) {
+            rumble_back = None;
+            with_host(|host| host.rumble.release());
         }
         if crate::app::powering_off() {
             with_host(|host| host.rumble.hold());
@@ -555,7 +586,9 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
         if !fast {
             // Without the panel's pace, the game runs at its own rate.
             let expected_hz = if vsync_works { panel_hz } else { fps };
-            cpu_floor.frame(run_start.elapsed().saturating_sub(stats.vsync_time - vsync_before), expected_hz);
+            let busy = run_start.elapsed().saturating_sub(stats.vsync_time - vsync_before);
+            stats.slowest = stats.slowest.max(busy);
+            cpu_floor.frame(busy, expected_hz);
         }
 
         frames += 1;

@@ -5,9 +5,10 @@ use evdev::raw_stream::RawDevice;
 use evdev::{AbsoluteAxisCode, EventType, KeyCode, PropType, SwitchCode};
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread::{sleep, spawn, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const INPUT_DIR: &str = "/dev/input";
 /// Drivers can finish probing late, so new devices are picked up while running.
@@ -25,6 +26,10 @@ const SW_LID: u16 = SwitchCode::SW_LID.0;
 // The codes the device tree gives each control.
 const KEY_VOLUMEDOWN: u16 = KeyCode::KEY_VOLUMEDOWN.0;
 const KEY_VOLUMEUP: u16 = KeyCode::KEY_VOLUMEUP.0;
+const KEY_POWER: u16 = KeyCode::KEY_POWER.0;
+/// Never read from a device: the readers send it for a short power button press on a
+/// device where that sleeps (`PowerButton`).
+const KEY_SLEEP: u16 = KeyCode::KEY_SLEEP.0;
 const BTN_SOUTH: u16 = KeyCode::BTN_SOUTH.0;
 const BTN_EAST: u16 = KeyCode::BTN_EAST.0;
 const BTN_NORTH: u16 = KeyCode::BTN_NORTH.0;
@@ -62,10 +67,12 @@ pub enum Button {
     Start,
     VolumeDown,
     VolumeUp,
+    /// A short press of the power button, on a device where that sleeps.
+    Sleep,
     Lid,
 }
 
-const BUTTON_COUNT: usize = 18;
+const BUTTON_COUNT: usize = 19;
 
 impl Button {
     /// Maps an event to the control the device tree gives that code. The face buttons are
@@ -74,6 +81,7 @@ impl Button {
         match (event_type, code) {
             (EV_KEY, KEY_VOLUMEDOWN) => Some(Self::VolumeDown),
             (EV_KEY, KEY_VOLUMEUP) => Some(Self::VolumeUp),
+            (EV_KEY, KEY_SLEEP) => Some(Self::Sleep),
             (EV_KEY, BTN_SOUTH) => Some(Self::B),
             (EV_KEY, BTN_EAST) => Some(Self::A),
             (EV_KEY, BTN_NORTH) => Some(Self::X),
@@ -113,6 +121,7 @@ impl Button {
             Self::Start => "START",
             Self::VolumeDown => "VOL-",
             Self::VolumeUp => "VOL+",
+            Self::Sleep => "POWER",
             Self::Lid => tr("LID"),
         }
     }
@@ -202,9 +211,9 @@ impl Controls {
         self.held[button as usize]
     }
 
-    /// Whether a button a game could see is held. The lid and volume buttons don't count.
+    /// Whether a button a game could see is held. The lid, power and volume buttons don't count.
     pub fn any_held(&self) -> bool {
-        let ignored = [Button::Lid, Button::VolumeUp, Button::VolumeDown].map(|b| b as usize);
+        let ignored = [Button::Lid, Button::Sleep, Button::VolumeUp, Button::VolumeDown].map(|b| b as usize);
         self.held.iter().enumerate().any(|(index, &held)| held && !ignored.contains(&index))
     }
 
@@ -321,12 +330,95 @@ impl Axes {
     }
 }
 
+/// How long the power button is held to power off, where a shorter press sleeps.
+pub(crate) const POWER_HOLD: Duration = Duration::from_secs(2);
+
+/// The power chip's button device, the one whose `KEY_POWER` sleeps.
+const POWER_BUTTON_DEVICE: &str = "axp20x-pek";
+
+/// Whether this process powers off when the power button is held: only the menus', as a
+/// game's process reads the button too.
+static POWERS_OFF_ON_HOLD: AtomicBool = AtomicBool::new(false);
+/// Counts the power button's presses and releases, so a hold's timer can tell whether the
+/// press it was started for is still down.
+static POWER_CHANGES: AtomicU64 = AtomicU64::new(0);
+/// Set when the press that is down shouldn't sleep on its release.
+static FORGET_POWER_PRESS: AtomicBool = AtomicBool::new(false);
+
+/// Makes holding the power button power off, in the menus' process.
+pub fn power_off_on_hold() {
+    POWERS_OFF_ON_HOLD.store(true, Ordering::Relaxed);
+}
+
+/// Keeps the power button's press that is down from sleeping when it is let go: the one
+/// that started the device fully from the charging screen.
+pub fn forget_power_press() {
+    FORGET_POWER_PRESS.store(true, Ordering::Relaxed);
+}
+
+/// The power button on a device without a lid (`Profile::power_button_sleeps`): a press let
+/// go within `POWER_HOLD` sleeps, and holding it that long powers off. `acpid`'s script
+/// leaves the button to the launcher there while it runs.
+#[derive(Default)]
+struct PowerButton {
+    pressed_at: Option<Instant>,
+}
+
+impl PowerButton {
+    /// Whether this power button event is a short press ending, which sleeps.
+    fn update(&mut self, value: i32, now: Instant) -> bool {
+        match value {
+            VALUE_RELEASED => self.pressed_at.take().is_some_and(|at| now.duration_since(at) < POWER_HOLD),
+            VALUE_REPEAT => false,
+            _ => {
+                self.pressed_at = Some(now);
+                false
+            }
+        }
+    }
+}
+
+/// Powers off if the press counted as `press` is still down after `POWER_HOLD`.
+fn power_off_if_held(press: u64) {
+    spawn(move || {
+        sleep(POWER_HOLD);
+        if POWER_CHANGES.load(Ordering::Relaxed) == press {
+            println!("the power button was held: powering off");
+            crate::device::sleep::power_off_now();
+        }
+    });
+}
+
 fn read_events(mut device: RawDevice, events: Sender<Event>) {
     let mut axes = Axes::for_device(&device);
+    let mut power = (crate::device::profile::get().power_button_sleeps
+        && device.name() == Some(POWER_BUTTON_DEVICE))
+    .then(PowerButton::default);
     // Ends when the device goes, or nothing listens any more.
     while let Ok(batch) = device.fetch_events() {
         for event in batch {
             let event = Event::from(event);
+            if event.event_type == EV_KEY && event.code == KEY_SLEEP {
+                continue;
+            }
+            if let Some(power) = power.as_mut().filter(|_| event.event_type == EV_KEY && event.code == KEY_POWER) {
+                if event.value != VALUE_REPEAT {
+                    let press = POWER_CHANGES.fetch_add(1, Ordering::Relaxed) + 1;
+                    if event.value != VALUE_RELEASED {
+                        FORGET_POWER_PRESS.store(false, Ordering::Relaxed);
+                        if POWERS_OFF_ON_HOLD.load(Ordering::Relaxed) {
+                            power_off_if_held(press);
+                        }
+                    }
+                }
+                let short = power.update(event.value, Instant::now());
+                if short && !FORGET_POWER_PRESS.swap(false, Ordering::Relaxed) {
+                    let sent = [1, VALUE_RELEASED].into_iter().all(|value| events.send(Event::key(KEY_SLEEP, value)).is_ok());
+                    if !sent {
+                        return;
+                    }
+                }
+            }
             let translated = match &mut axes {
                 Some(axes) => axes.translate(event),
                 None => vec![event],
@@ -450,6 +542,23 @@ mod tests {
     #[test]
     fn every_button_has_a_distinct_slot() {
         assert_eq!(Button::Lid as usize, BUTTON_COUNT - 1);
+    }
+
+    #[test]
+    fn a_short_power_press_sleeps_and_a_long_one_does_not() {
+        let start = Instant::now();
+        let mut power = PowerButton::default();
+        assert!(!power.update(1, start));
+        assert!(!power.update(VALUE_REPEAT, start + Duration::from_millis(500)));
+        assert!(power.update(VALUE_RELEASED, start + Duration::from_millis(300)));
+        // Held long enough to power off.
+        assert!(!power.update(1, start));
+        assert!(!power.update(VALUE_RELEASED, start + POWER_HOLD));
+        // A release without its press, as after the press that woke the device.
+        assert!(!power.update(VALUE_RELEASED, start));
+        let sleep = Event::key(KEY_SLEEP, 1);
+        assert_eq!(sleep.pressed(), Some(Button::Sleep));
+        assert_eq!(Event::key(KEY_SLEEP, VALUE_RELEASED).released(), Some(Button::Sleep));
     }
 
     #[test]

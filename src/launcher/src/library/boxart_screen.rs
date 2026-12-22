@@ -226,7 +226,7 @@ pub(crate) fn download_box_art(framebuffer: &mut fb::Framebuffer, events: &Recei
                 download = Download::start(mode);
                 redraw = true;
             }
-            Some(Button::Lid) => {
+            Some(Button::Lid | Button::Sleep) => {
                 // Sleep leaves the Wi-Fi network, so the download ends first.
                 download.finish();
                 sleep_until_lid_opens(events);

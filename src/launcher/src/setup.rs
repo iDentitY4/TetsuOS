@@ -274,7 +274,7 @@ pub(crate) fn run_setup(framebuffer: &mut fb::Framebuffer, events: &Receiver<Eve
                     repeater.release(button);
                 }
                 match event.pressed() {
-                    Some(Button::Lid) => {
+                    Some(Button::Lid | Button::Sleep) => {
                         repeater.stop();
                         sleep_until_lid_opens(events);
                         vec![]

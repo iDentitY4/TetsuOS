@@ -9,7 +9,7 @@ mod host;
 mod menu;
 mod play;
 mod save;
-mod scale;
+pub(crate) mod scale;
 
 pub(crate) use self::border::draw as draw_border;
 pub(crate) use self::core::c_path;
