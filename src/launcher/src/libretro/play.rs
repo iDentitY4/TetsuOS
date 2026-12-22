@@ -13,6 +13,7 @@ use crate::ui::input::{Button, Controls};
 use crate::settings::{NoticePlace, NoticePlaces};
 use crate::ingame::pause::{MenuTrigger, Opening, PauseMenu};
 use crate::library::play_log;
+use crate::game::SAVE_BEFORE_SLEEP;
 use crate::library::play_time::PlayClock;
 use crate::device::power::Level;
 use crate::ingame::rumble::Rumble;
@@ -59,6 +60,9 @@ const WARNING_POSITION: (usize, usize) = (6, 6);
 /// Holding this runs the game faster, on every console but the `PlayStation`, whose games
 /// use it (`controls::r2_fast_forwards`).
 const FAST_FORWARD_BUTTON: Button = Button::R2;
+/// How much longer than the menus wait to sleep (`game::SAVE_BEFORE_SLEEP`) the motor stays
+/// still after the power button's sleep, counted in running time.
+const RUMBLE_AFTER_WAKE: Duration = Duration::from_millis(500);
 
 /// How long each panel refresh may spend on extra frames while fast-forwarding. With the
 /// frame that is shown, this stays inside one refresh, so sound keeps flowing: at 8 ms,
@@ -458,6 +462,8 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
     let mut ending = Ending::Quit;
     // QUIT's START OVER drops the place, so the next start begins from the game's save.
     let mut keep_place = true;
+    // When the motor may run again after the power button's sleep.
+    let mut rumble_back = None;
     loop {
         let (leave, open_menu, lid_closed) = with_host(|host| {
             let (mut open_menu, mut lid_closed) = (None, false);
@@ -465,18 +471,28 @@ pub fn play(game: &GameSpec, framebuffer: &mut Framebuffer) -> io::Result<Ending
                 host.controls.apply(&event);
                 open_menu = trigger.update(&event).or(open_menu);
                 let closing = event.pressed() == Some(Button::Lid);
-                lid_closed |= closing;
+                let power_sleep = event.pressed() == Some(Button::Sleep);
+                lid_closed |= closing || power_sleep;
                 // The game runs on while the lid is closed, until the device sleeps.
-                if closing {
+                if closing || power_sleep {
                     host.rumble.hold();
                 } else if event.is_lid_opening() {
                     host.rumble.release();
+                }
+                // No lid opens after the power button's sleep: the motor comes back once
+                // the game has run that long again, as the clock stops while asleep.
+                if power_sleep {
+                    rumble_back = Some(Instant::now() + SAVE_BEFORE_SLEEP + RUMBLE_AFTER_WAKE);
                 }
             }
             (wants_to_leave(&host.controls) || host.shut_down, open_menu, lid_closed)
         });
         if leave {
             break;
+        }
+        if rumble_back.is_some_and(|at| Instant::now() >= at) {
+            rumble_back = None;
+            with_host(|host| host.rumble.release());
         }
         if crate::app::powering_off() {
             with_host(|host| host.rumble.hold());

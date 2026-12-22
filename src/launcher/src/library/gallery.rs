@@ -365,7 +365,7 @@ pub(crate) fn gallery(
                     repeater.release(button);
                 }
                 match event.pressed() {
-                    Some(Button::Lid) => {
+                    Some(Button::Lid | Button::Sleep) => {
                         repeater.stop();
                         sleep_until_lid_opens(events);
                         vec![]

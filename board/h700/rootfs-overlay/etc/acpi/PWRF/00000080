@@ -5,6 +5,12 @@ if [ -e /run/charging ]; then
 	rm -f /run/charging
 	exit 0
 fi
+# The TrimUI Brick has no lid, so the launcher times the button there: a short press
+# sleeps and holding it 2 s powers off (ui/input.rs). Without the launcher, it powers off.
+model="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | head -n 1)"
+if [ "$model" = trimui,brick ] && pidof launcher >/dev/null; then
+	exit 0
+fi
 # Otherwise the launcher shows the shutdown screen, then shut down cleanly.
 # The menus and a running game both draw it on SIGUSR1; a moment lets them finish.
 killall -q -USR1 launcher && sleep 0.2

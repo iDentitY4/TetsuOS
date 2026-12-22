@@ -1130,6 +1130,20 @@ Built but not yet tested on the device:
   the device with `LAUNCHER_LONG_SLEEP=60`, a fake `Discharging` battery and a fake
   `LAUNCHER_POWEROFF`: it slept at 2 idle minutes, the alarm woke it 61 s later and the
   power-off command ran. A real power-off from idle sleep hasn't been tried
+- The power button sleeps on the TrimUI Brick (2026-12-22, issue #48), which has no lid:
+  a press let go within 2 s sleeps, in the menus and in a game, and holding it 2 s
+  powers off with the shutdown screen (`Profile::power_button_sleeps`,
+  `ui::input::PowerButton`). The menus' and a game's processes both time the press from
+  the power chip's `axp20x-pek` device; a short one reaches the screens as `Button::Sleep`
+  wherever the lid would sleep, and the game saves where it is as for a closed lid. On
+  the Brick it sleeps as idle sleep does (`sleep_until_woken`): screen off, the next
+  press wakes it, POWER OFF AFTER SLEEP counts. Only the menus' process powers off on a
+  hold. `acpid`'s script leaves the button alone on the Brick while a launcher runs,
+  but still starts the device from the charging screen, and that press's release
+  doesn't sleep (`forget_power_press`). The install of SYSTEM UPDATE, USB STORAGE and
+  WI-FI TRANSFER keep the device awake, as they do with the lid. The motor stays still
+  for 1 s of running time after the press. Elsewhere a press still powers off at once.
+  Not yet tried on a Brick.
 - Wi-Fi and Bluetooth in the corner (2026-11-12), left of the clock and battery level on
   every screen with them (`corner::add_corner`, `Canvas::links`). Wi-Fi shows while
   `wlan0`'s `operstate` is `up`, that is connected; the kernel has no

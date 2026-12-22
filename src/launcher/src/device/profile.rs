@@ -42,6 +42,10 @@ pub struct Profile {
     /// The size the menus are laid out at on a screen too large for them to read well
     /// there, and scaled up from (`ui::resize`): none draws them at the screen's size.
     pub menu_size: Option<(usize, usize)>,
+    /// Whether a short press of the power button sleeps, and holding it powers off
+    /// (`ui::input::PowerButton`): on a device without a lid, where nothing else could
+    /// put a game to sleep. Elsewhere a press powers off (`/etc/acpi/PWRF/00000080`).
+    pub power_button_sleeps: bool,
 }
 
 // The H700 devices share the AXP717 power chip and the backlight, so they differ here
@@ -76,6 +80,7 @@ pub const RG35XX_SP: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 pub(crate) const RG35XX_PLUS: Profile = Profile {
@@ -94,6 +99,7 @@ pub(crate) const RG35XX_PLUS: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 pub(crate) const RG35XX_H: Profile = Profile {
@@ -112,6 +118,7 @@ pub(crate) const RG35XX_H: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 pub(crate) const RG35XX_2024: Profile = Profile {
@@ -130,6 +137,7 @@ pub(crate) const RG35XX_2024: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 // Devices from ROCKNIX's device trees (kernel patch 0021), on the same power chip.
@@ -149,6 +157,7 @@ const RG35XX_PRO: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 const RG40XX_H: Profile = Profile {
@@ -167,6 +176,7 @@ const RG40XX_H: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 const RG40XX_V: Profile = Profile {
@@ -185,6 +195,7 @@ const RG40XX_V: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 const RG34XX: Profile = Profile {
@@ -203,6 +214,7 @@ const RG34XX: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 const RG34XX_SP: Profile = Profile {
@@ -221,6 +233,7 @@ const RG34XX_SP: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 const RG_CUBEXX: Profile = Profile {
@@ -239,6 +252,7 @@ const RG_CUBEXX: Profile = Profile {
     volume_control: LINE_OUT_VOLUME,
     volume_max: LINE_OUT_MAX,
     menu_size: None,
+    power_button_sleeps: false,
 };
 
 /// The Brick (A133P, `board/a133`), on the same power chip: 1024x768 at 51 MHz over
@@ -263,6 +277,7 @@ const TRIMUI_BRICK: Profile = Profile {
     volume_max: 63,
     // 1024x768: the menus are laid out at 640x480 and scaled by 1.6
     menu_size: Some((640, 480)),
+    power_button_sleeps: true,
 };
 
 const PROFILES: &[Profile] = &[

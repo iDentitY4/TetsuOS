@@ -232,6 +232,12 @@ pub(crate) fn system_update(framebuffer: &mut fb::Framebuffer, events: &Receiver
         };
         // While installing, the device stays awake with the lid closed, and only the
         // screen goes off; otherwise the lid sleeps as in the other menus.
+        // The power button's sleep waits until the install is done (`Button::Sleep`).
+        if event.pressed() == Some(Button::Sleep) && !job.is_running() {
+            sleep_until_lid_opens(events);
+            shown = None;
+            continue;
+        }
         if event.pressed() == Some(Button::Lid) {
             if job.is_running() {
                 set_screen(false);
@@ -337,7 +343,7 @@ fn edit_source(framebuffer: &mut fb::Framebuffer, events: &Receiver<Event>) -> i
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         match event.pressed() {
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             Some(button) => {
                 keyboard_sound(button);

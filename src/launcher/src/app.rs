@@ -170,7 +170,7 @@ fn warn_read_only(framebuffer: &mut fb::Framebuffer, events: &Receiver<Event>, m
                 println!("read-only: going on without saving");
                 return Ok(());
             }
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             _ => {}
         }
@@ -990,7 +990,7 @@ pub(crate) fn edit_title(framebuffer: &mut fb::Framebuffer, events: &Receiver<Ev
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         match event.pressed() {
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             Some(button) => {
                 keyboard_sound(button);
@@ -1038,7 +1038,7 @@ pub(crate) fn search_games(
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         match event.pressed() {
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             Some(button) => {
                 keyboard_sound(button);
@@ -1124,7 +1124,7 @@ pub(crate) fn edit_root_password(
             Err(RecvTimeoutError::Disconnected) => return Ok(saved),
         };
         match event.pressed() {
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             // Shown in the field to note down, edit or replace with another, and saved
             // with Start like a typed one.
@@ -1183,7 +1183,7 @@ pub(crate) fn type_text(
             Err(RecvTimeoutError::Disconnected) => break None,
         };
         match event.pressed() {
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             Some(button) => {
                 keyboard_sound(button);
@@ -1425,7 +1425,7 @@ fn action_for(
                 repeater.release(button);
             }
             match event.pressed() {
-                Some(Button::Lid) => {
+                Some(Button::Lid | Button::Sleep) => {
                     repeater.stop();
                     sleep_until_lid_opens(events);
                     Action::Nothing
@@ -1458,6 +1458,8 @@ pub(crate) fn run_launcher() -> io::Result<()> {
     // Non-fatal: at worst, console text could appear over the screen.
     let _console = fb::claim_console()
         .inspect_err(|error| eprintln!("warning: could not claim console: {error}"));
+    // Holding the power button powers off from here, where it sleeps (`Button::Sleep`).
+    input::power_off_on_hold();
     let events = input::spawn_readers();
     // This boot got as far as the launcher, so U-Boot needn't fall back to the other slot.
     crate::update::slots::mark_good_in_background();

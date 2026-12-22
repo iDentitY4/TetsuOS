@@ -1,4 +1,5 @@
-//! Sleep: with the lid closed, and when the menus are idle.
+//! Sleep: with the lid closed, when the menus are idle, and on a device without a lid
+//! from the power button (`Button::Sleep`).
 
 use crate::wifi;
 use crate::ui::input::{Button, Event};
@@ -12,8 +13,15 @@ pub(crate) const SLEEP_CONTROL: &str = "/sys/power/state";
 pub(crate) const LID_WAKE_WAIT: Duration = Duration::from_millis(300);
 
 /// Sleeps until the lid opens. Anything else that wakes the device, like the power button
-/// being pressed in a bag, only leads to sleeping again.
+/// being pressed in a bag, only leads to sleeping again. On a device whose power button
+/// sleeps (`Button::Sleep`), there is no lid, and the next press wakes it.
 pub(crate) fn sleep_until_lid_opens(events: &Receiver<Event>) {
+    if crate::device::profile::get().power_button_sleeps {
+        println!("sleeping from the power button");
+        sleep_until_woken(events);
+        println!("woke");
+        return;
+    }
     without_wifi(|| sleep_until_lid_opens_inner(events));
 }
 
@@ -230,6 +238,22 @@ const SHUTDOWN_SCREEN_WAIT: Duration = Duration::from_millis(200);
 /// this process and saves a running game. Only a test's power-off command lets an event
 /// that `ends` picks end the wait; a running game then stays stopped at the shutdown
 /// screen, as `app::powering_off` holds it.
+/// Powers off as the power button's script does: SIGUSR1 to the menus and a running game,
+/// this process too, so both show the shutdown screen and the game stops where it is, then
+/// the power-off command. Whether the command ran.
+pub(crate) fn power_off_now() -> bool {
+    match std::process::Command::new("killall").args(["-q", "-USR1", "launcher"]).status() {
+        Ok(_) => std::thread::sleep(SHUTDOWN_SCREEN_WAIT),
+        Err(error) => eprintln!("warning: could not show the shutdown screen: {error}"),
+    }
+    let command = crate::device::power::poweroff_command();
+    if let Err(error) = std::process::Command::new(&command).status() {
+        eprintln!("warning: could not run {command}: {error}");
+        return false;
+    }
+    true
+}
+
 fn power_off(events: &Receiver<Event>, ends: impl Fn(&Event) -> bool) {
     set_alarm(None);
     println!("sleep: powering off after {} s asleep", long_sleep().unwrap_or_default().as_secs());
@@ -238,15 +262,7 @@ fn power_off(events: &Receiver<Event>, ends: impl Fn(&Event) -> bool) {
     if let Err(error) = std::fs::write(backlight_power(), "0") {
         eprintln!("warning: could not turn the screen on: {error}");
     }
-    // SIGUSR1 to the menus and a running game, this process too, as the power button's
-    // script sends it: both show the shutdown screen, and the game stops where it is.
-    match std::process::Command::new("killall").args(["-q", "-USR1", "launcher"]).status() {
-        Ok(_) => std::thread::sleep(SHUTDOWN_SCREEN_WAIT),
-        Err(error) => eprintln!("warning: could not show the shutdown screen: {error}"),
-    }
-    let command = crate::device::power::poweroff_command();
-    if let Err(error) = std::process::Command::new(&command).status() {
-        eprintln!("warning: could not run {command}: {error}");
+    if !power_off_now() {
         return;
     }
     let testing = crate::device::power::poweroff_is_replaced();

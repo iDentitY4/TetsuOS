@@ -221,7 +221,7 @@ fn type_name(
             Err(RecvTimeoutError::Disconnected) => break None,
         };
         match event.pressed() {
-            Some(Button::Lid) => sleep_until_lid_opens(events),
+            Some(Button::Lid | Button::Sleep) => sleep_until_lid_opens(events),
             Some(button @ (Button::VolumeUp | Button::VolumeDown)) => press_volume(framebuffer, button)?,
             Some(button) => {
                 keyboard_sound(button);
